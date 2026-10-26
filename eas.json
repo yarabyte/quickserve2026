@@ -1,0 +1,53 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.quickserve.food/v1"
+      }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "consumer" }
+    },
+    "development-courier": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "courier" }
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "consumer" }
+    },
+    "preview-courier": {
+      "extends": "base",
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "courier" }
+    },
+    "production": {
+      "extends": "base",
+      "autoIncrement": true,
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "consumer" }
+    },
+    "production-courier": {
+      "extends": "base",
+      "autoIncrement": true,
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "courier" }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {}
+    },
+    "production-courier": {
+      "ios": {}
+    }
+  }
+}

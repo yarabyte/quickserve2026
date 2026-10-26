@@ -1,0 +1,239 @@
+import {
+  Camera,
+  type CameraRef,
+  GeoJSONSource,
+  Layer,
+  Map,
+  Marker,
+} from "@maplibre/maplibre-react-native";
+import type { Feature, FeatureCollection } from "geojson";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { CourierPin } from "@/components/map/CourierPin";
+import { PulsingDropoff } from "@/components/map/PulsingDropoff";
+import { RecenterButton } from "@/components/map/RecenterButton";
+import { distanceMeters, type LatLng } from "@/lib/map/geo";
+import { useSmoothCourier } from "@/lib/map/useSmoothCourier";
+import { useTrail } from "@/lib/map/useTrail";
+import { type CourierMapProps, usablePoint as usable } from "@/lib/mapTiles";
+
+const BRAND = "#EE5A24";
+const LIGHT_BACKGROUND = "#E8E2D6";
+const DARK_BACKGROUND = "#1E1712";
+const SIDE_PADDING = 48;
+const DEFAULT_TOP_PADDING = 110;
+const DEFAULT_BOTTOM_PADDING = 80;
+const CLOSE_POINTS_M = 150;
+const FIT_DURATION_MS = 800;
+
+// OpenFreeMap: free vector tiles, commercial use allowed, no API key.
+const MAP_STYLES = {
+  light: "https://tiles.openfreemap.org/styles/positron",
+  dark: "https://tiles.openfreemap.org/styles/dark",
+};
+const MAP_ATTRIBUTION = "OpenFreeMap © OpenMapTiles · Données © OpenStreetMap";
+
+const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+function line(points: LatLng[]): Feature {
+  return {
+    type: "Feature",
+    properties: {},
+    geometry: {
+      type: "LineString",
+      coordinates: points.map((p) => [p.lng, p.lat]),
+    },
+  };
+}
+
+export function CourierMap({
+  courier,
+  destination,
+  tone = "light",
+  trailKey,
+  showCourier = true,
+  insets,
+}: CourierMapProps) {
+  const dark = tone === "dark";
+  const cameraRef = useRef<CameraRef>(null);
+  const ready = useRef(false);
+  const [following, setFollowing] = useState(true);
+
+  const target = showCourier && usable(courier) ? courier : null;
+  const there = usable(destination) ? destination : null;
+  const smooth = useSmoothCourier(target);
+  const trail = useTrail(target, trailKey);
+
+  const mapStyle = dark ? MAP_STYLES.dark : MAP_STYLES.light;
+
+  const padding = useMemo(
+    () => ({
+      top: insets?.top ?? DEFAULT_TOP_PADDING,
+      bottom: insets?.bottom ?? DEFAULT_BOTTOM_PADDING,
+      left: SIDE_PADDING,
+      right: SIDE_PADDING,
+    }),
+    [insets?.top, insets?.bottom]
+  );
+
+  const anchor = target ?? there;
+  const initialViewState = useMemo(
+    () =>
+      anchor
+        ? { center: [anchor.lng, anchor.lat] as [number, number], zoom: 15 }
+        : undefined,
+    // Only the first render matters for the initial view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const fit = useCallback(() => {
+    const camera = cameraRef.current;
+    if (!camera || !ready.current) return;
+    const a = target ?? there;
+    if (!a) return;
+    const b = target && there ? there : null;
+    if (!b || distanceMeters(a, b) < CLOSE_POINTS_M) {
+      camera.easeTo({
+        center: [a.lng, a.lat],
+        zoom: b ? 17 : 16,
+        padding,
+        duration: FIT_DURATION_MS,
+      });
+      return;
+    }
+    camera.fitBounds(
+      [
+        Math.min(a.lng, b.lng),
+        Math.min(a.lat, b.lat),
+        Math.max(a.lng, b.lng),
+        Math.max(a.lat, b.lat),
+      ],
+      { padding, duration: FIT_DURATION_MS }
+    );
+  }, [target?.lat, target?.lng, there?.lat, there?.lng, padding]);
+
+  useEffect(() => {
+    if (following) fit();
+  }, [following, fit]);
+
+  const trailShape = useMemo<FeatureCollection>(() => {
+    if (!smooth) return EMPTY;
+    const points = [...trail.slice(0, -1), smooth.position];
+    return points.length > 1
+      ? { type: "FeatureCollection", features: [line(points)] }
+      : EMPTY;
+  }, [trail, smooth]);
+
+  const remainingShape = useMemo<FeatureCollection>(
+    () =>
+      smooth && there
+        ? { type: "FeatureCollection", features: [line([smooth.position, there])] }
+        : EMPTY,
+    [smooth, there?.lat, there?.lng]
+  );
+
+  return (
+    <View
+      className="flex-1 overflow-hidden"
+      style={{ backgroundColor: dark ? DARK_BACKGROUND : LIGHT_BACKGROUND }}
+    >
+      <Map
+        style={StyleSheet.absoluteFill}
+        mapStyle={mapStyle}
+        attribution={false}
+        logo={false}
+        compass={false}
+        touchRotate={false}
+        touchPitch={false}
+        onDidFinishLoadingMap={() => {
+          ready.current = true;
+          if (following) fit();
+        }}
+        onRegionWillChange={(event) => {
+          if (event.nativeEvent.userInteraction) setFollowing(false);
+        }}
+      >
+        <Camera
+          ref={cameraRef}
+          initialViewState={initialViewState}
+          minZoom={10}
+          maxZoom={18}
+        />
+        <GeoJSONSource id="courier-map-trail" data={trailShape}>
+          <Layer
+            id="courier-map-trail-casing"
+            type="line"
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{ "line-color": "#FFFFFF", "line-width": 9 }}
+          />
+          <Layer
+            id="courier-map-trail-line"
+            type="line"
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{ "line-color": BRAND, "line-width": 5 }}
+          />
+        </GeoJSONSource>
+        <GeoJSONSource id="courier-map-remaining" data={remainingShape}>
+          <Layer
+            id="courier-map-remaining-line"
+            type="line"
+            layout={{ "line-cap": "round" }}
+            paint={{
+              "line-color": dark ? "#F5EFE6" : "#0F4C5C",
+              "line-width": 3,
+              "line-dasharray": [2, 1.6],
+            }}
+          />
+        </GeoJSONSource>
+        {there ? (
+          <Marker id="courier-map-dropoff" lngLat={[there.lng, there.lat]} anchor="bottom">
+            <PulsingDropoff color={dark ? "#17B877" : "#0F4C5C"} />
+          </Marker>
+        ) : null}
+        {smooth ? (
+          <Marker
+            id="courier-map-courier"
+            lngLat={[smooth.position.lng, smooth.position.lat]}
+            anchor="center"
+          >
+            <CourierPin heading={smooth.heading} />
+          </Marker>
+        ) : null}
+      </Map>
+      {anchor ? (
+        <RecenterButton
+          following={following}
+          tone={tone}
+          bottom={(insets?.bottom ?? DEFAULT_BOTTOM_PADDING) - 20}
+          onPress={() => {
+            setFollowing(true);
+            fit();
+          }}
+        />
+      ) : null}
+      <Text
+        pointerEvents="none"
+        className={`absolute bottom-8 left-3 right-24 text-[10px] font-semibold ${
+          dark ? "text-white" : "text-ink"
+        }`}
+        style={dark ? styles.attributionDark : styles.attributionLight}
+      >
+        {MAP_ATTRIBUTION}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  attributionDark: {
+    textShadowColor: "rgba(0,0,0,0.65)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  attributionLight: {
+    textShadowColor: "rgba(255,255,255,0.85)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+});

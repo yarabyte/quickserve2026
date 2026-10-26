@@ -1,0 +1,28 @@
+# Replaces .gitignore for EAS uploads: keep both in sync.
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+/ios
+/android
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+.env*.local
+*.tsbuildinfo
+scripts/.test-order-inbox.json
+
+# Not part of the mobile apps
+landingpage/
+project/
