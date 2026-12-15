@@ -55,7 +55,7 @@ export function CourierTabBar() {
               />
             </View>
             <Text
-              className={`text-[11px] ${isActive ? "font-bold" : "font-semibold"}`}
+              className={`text-[13px] ${isActive ? "font-bold" : "font-semibold"}`}
               style={{ color }}
             >
               {tab.label}

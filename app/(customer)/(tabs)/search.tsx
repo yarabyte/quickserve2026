@@ -197,7 +197,7 @@ export default function Search() {
               onChangeText={setQuery}
               placeholder="Restaurant, plat, cuisine…"
               placeholderTextColor="#A79C8D"
-              className="flex-1 text-[15px] font-semibold text-ink"
+              className="flex-1 text-[16px] font-semibold text-ink"
               autoCorrect={false}
             />
             {query.length > 0 ? (
@@ -205,12 +205,12 @@ export default function Search() {
                 onPress={() => setQuery("")}
                 className="h-5 w-5 items-center justify-center rounded-full bg-cream-border"
               >
-                <Text className="text-[12px] font-bold text-ink-muted">×</Text>
+                <Text className="text-[14px] font-bold text-ink-muted">×</Text>
               </Pressable>
             ) : null}
           </View>
           <Pressable onPress={clearAll} hitSlop={8} className="active:opacity-70">
-            <Text className="text-[15px] font-bold text-brand">Annuler</Text>
+            <Text className="text-[16px] font-bold text-brand">Annuler</Text>
           </Pressable>
         </View>
 
@@ -255,7 +255,7 @@ export default function Search() {
       >
         {zone && !zone.covered ? (
           <View className="mx-5 mb-3 rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3">
-            <Text className="text-[14px] font-bold text-ink">
+            <Text className="text-[16px] font-bold text-ink">
               Zone non couverte pour l’instant
             </Text>
           </View>
@@ -267,7 +267,7 @@ export default function Search() {
         ) : searchingDishes ? (
           <View className="flex-1 items-center justify-center px-8">
             <ActivityIndicator color="#EE5A24" />
-            <Text className="mt-3 text-center text-[14px] font-medium text-ink-muted">
+            <Text className="mt-3 text-center text-[16px] font-medium text-ink-muted">
               Recherche dans les plats…
             </Text>
           </View>
@@ -290,11 +290,11 @@ export default function Search() {
         ) : (
           <>
             {notices.length > 0 ? (
-              <Text className="mb-3 text-[13px] font-medium text-ink-muted">
+              <Text className="mb-3 text-[15px] font-medium text-ink-muted">
                 {notices.join(" ")}
               </Text>
             ) : null}
-            <Text className="mb-3.5 text-[13px] font-semibold text-ink-muted">
+            <Text className="mb-3.5 text-[15px] font-semibold text-ink-muted">
               {results.length} résultat{results.length !== 1 ? "s" : ""}
               {query ? ` pour « ${query} »` : ""}
               {sortMode === "eta" ? " · triés par temps" : " · triés par note"}
@@ -322,7 +322,7 @@ export default function Search() {
                     ) : null}
                     {restaurant.promoBadge ? (
                       <View className="absolute left-1.5 top-1.5 rounded-full bg-white px-1.5 py-0.5">
-                        <Text className="text-[9px] font-extrabold text-ink">
+                        <Text className="text-[11px] font-extrabold text-ink">
                           Offre
                         </Text>
                       </View>
@@ -332,7 +332,7 @@ export default function Search() {
                   <View className="min-w-0 flex-1 justify-center py-0.5">
                     <Text
                       numberOfLines={1}
-                      className="text-[16px] font-extrabold tracking-tight text-ink"
+                      className="text-[17px] font-extrabold tracking-tight text-ink"
                     >
                       {restaurant.name}
                     </Text>
@@ -342,7 +342,7 @@ export default function Search() {
                     ) ? (
                       <Text
                         numberOfLines={1}
-                        className="mt-0.5 text-[12px] font-medium text-brand"
+                        className="mt-0.5 text-[14px] font-medium text-brand"
                       >
                         {menus[restaurant.id]?.dishes.find((name) =>
                           normalize(name).includes(qNorm)
@@ -356,14 +356,14 @@ export default function Search() {
                           <View className="h-1 w-1 rounded-full bg-cream-borderStrong" />
                         </>
                       ) : null}
-                      <Text className="text-[13px] font-semibold text-ink-soft">
+                      <Text className="text-[15px] font-semibold text-ink-soft">
                         {restaurant.cuisine}
                       </Text>
                     </View>
                     <View className="mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-1">
                       <View className="flex-row items-center gap-1">
                         <Clock size={12} color="#8C8279" />
-                        <Text className="text-[12px] font-medium text-ink-muted">
+                        <Text className="text-[14px] font-medium text-ink-muted">
                           {restaurant.etaMin > 0
                             ? restaurant.etaMin === restaurant.etaMax
                               ? `${restaurant.etaMin} min`
@@ -374,7 +374,7 @@ export default function Search() {
                       {restaurant.deliveryFeeLabel ? (
                         <View className="flex-row items-center gap-1">
                           <Bike size={13} color="#8C8279" />
-                          <Text className="text-[12px] font-medium text-ink-muted">
+                          <Text className="text-[14px] font-medium text-ink-muted">
                             {restaurant.deliveryFeeLabel}
                           </Text>
                         </View>

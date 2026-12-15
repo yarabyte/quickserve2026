@@ -105,7 +105,7 @@ export default function Settings() {
           showsVerticalScrollIndicator={false}
         >
           <SectionLabel>NOTIFICATIONS</SectionLabel>
-          <Text className="mb-2 text-[12px] font-medium text-ink-muted">
+          <Text className="mb-2 text-[14px] font-medium text-ink-muted">
             Une catégorie absente du serveur reste activée. Le transactionnel
             (commande, code de remise, paiement) ne se désactive pas.
           </Text>
@@ -128,7 +128,7 @@ export default function Settings() {
                 }`}
               >
                 <Text
-                  className={`text-[12px] font-bold ${
+                  className={`text-[14px] font-bold ${
                     channel === value ? "text-white" : "text-ink"
                   }`}
                 >
@@ -140,8 +140,8 @@ export default function Settings() {
           <View className="mb-5 overflow-hidden rounded-[22px] border border-cream-border bg-white">
             <View className="flex-row items-center justify-between border-b border-cream-border px-4 py-3.5">
               <View className="mr-3 flex-1">
-                <Text className="text-[15px] font-bold text-ink">Marketing</Text>
-                <Text className="text-[12px] font-medium text-ink-muted">
+                <Text className="text-[16px] font-bold text-ink">Marketing</Text>
+                <Text className="text-[14px] font-medium text-ink-muted">
                   Offres et nouveautés
                 </Text>
               </View>
@@ -155,10 +155,10 @@ export default function Settings() {
             </View>
             <View className="flex-row items-center justify-between px-4 py-3.5">
               <View className="mr-3 flex-1">
-                <Text className="text-[15px] font-bold text-ink">
+                <Text className="text-[16px] font-bold text-ink">
                   Opérationnel
                 </Text>
-                <Text className="text-[12px] font-medium text-ink-muted">
+                <Text className="text-[14px] font-medium text-ink-muted">
                   Infos de service, hors suivi de commande
                 </Text>
               </View>
@@ -178,7 +178,7 @@ export default function Settings() {
               onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}
               className="flex-row items-center justify-between border-b border-cream-border px-4 py-3.5 active:bg-cream-card"
             >
-              <Text className="text-[15px] font-bold text-ink">
+              <Text className="text-[16px] font-bold text-ink">
                 Politique de confidentialité
               </Text>
               <ChevronRight />
@@ -198,7 +198,7 @@ export default function Settings() {
                   index < list.length - 1 ? "border-b border-cream-border" : ""
                 }`}
               >
-                <Text className="text-[15px] font-bold text-ink">{label}</Text>
+                <Text className="text-[16px] font-bold text-ink">{label}</Text>
                 <ChevronRight />
               </Pressable>
             ))}
@@ -215,9 +215,9 @@ export default function Settings() {
               }
               className="flex-row items-center justify-between border-b border-cream-border px-4 py-3.5 active:bg-cream-card"
             >
-              <Text className="text-[15px] font-bold text-ink">Langue</Text>
+              <Text className="text-[16px] font-bold text-ink">Langue</Text>
               <View className="flex-row items-center gap-2">
-                <Text className="text-[13px] font-semibold text-ink-muted">
+                <Text className="text-[15px] font-semibold text-ink-muted">
                   Français
                 </Text>
                 <ChevronRight />
@@ -227,13 +227,13 @@ export default function Settings() {
               onPress={() => router.push("/(customer)/change-password")}
               className="flex-row items-center justify-between px-4 py-3.5 active:bg-cream-card"
             >
-              <Text className="text-[15px] font-bold text-ink">Mot de passe</Text>
+              <Text className="text-[16px] font-bold text-ink">Mot de passe</Text>
               <ChevronRight />
             </Pressable>
           </View>
 
           <Button label="Se déconnecter" variant="outline" onPress={logout} />
-          <Text className="mt-5 text-center text-[12px] font-medium text-ink-faint">
+          <Text className="mt-5 text-center text-[14px] font-medium text-ink-faint">
             {APP_VERSION_LABEL}
           </Text>
         </ScrollView>

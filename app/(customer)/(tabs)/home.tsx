@@ -137,7 +137,7 @@ function OfferCard({ offer }: { offer: HomeOffer }) {
       />
       <View className="flex-1 justify-center px-5 py-4">
         <View className="mb-2.5 self-start rounded-full bg-brand px-2.5 py-1">
-          <Text className="text-[11px] font-extrabold tracking-wide text-white">
+          <Text className="text-[13px] font-extrabold tracking-wide text-white">
             {offer.badge}
           </Text>
         </View>
@@ -146,7 +146,7 @@ function OfferCard({ offer }: { offer: HomeOffer }) {
         </Text>
         {offer.code ? (
           <View className="mt-3.5 self-start rounded-full bg-white/20 px-3 py-1.5">
-            <Text className="text-[12px] font-bold tracking-wide text-white">
+            <Text className="text-[14px] font-bold tracking-wide text-white">
               Code <Text className="font-extrabold">{offer.code}</Text>
             </Text>
           </View>
@@ -218,13 +218,13 @@ export default function Home() {
             onPress={() => router.push("/(customer)/addresses")}
             className="min-w-0 flex-1 active:opacity-70"
           >
-            <Text className="text-[11px] font-bold tracking-[0.8px] text-ink-muted">
+            <Text className="text-[13px] font-bold tracking-[0.8px] text-ink-muted">
               LIVRER À
             </Text>
             <View className="mt-1 flex-row items-center gap-1">
               <Text
                 numberOfLines={1}
-                className="shrink text-[17px] font-extrabold tracking-tight text-ink"
+                className="shrink text-[18px] font-extrabold tracking-tight text-ink"
               >
                 {selectedAddress.line.trim() ||
                   profile.address.trim() ||
@@ -248,7 +248,7 @@ export default function Home() {
           </Pressable>
         </View>
 
-        <Text className="mb-3 text-[15px] font-semibold text-ink-soft">
+        <Text className="mb-3 text-[16px] font-semibold text-ink-soft">
           Bonjour {firstName}
         </Text>
 
@@ -258,7 +258,7 @@ export default function Home() {
           style={softShadow}
         >
           <Search size={20} color="#8C8279" />
-          <Text className="flex-1 text-[15px] font-medium text-ink-faint">
+          <Text className="flex-1 text-[16px] font-medium text-ink-faint">
             Restaurant, plat, cuisine…
           </Text>
         </Pressable>
@@ -290,7 +290,7 @@ export default function Home() {
             <Text className="text-[20px] font-extrabold tracking-tight text-ink">
               Populaire près de vous
             </Text>
-            <Text className="mt-1 text-[13px] font-medium text-ink-muted">
+            <Text className="mt-1 text-[15px] font-medium text-ink-muted">
               {restaurants.length} restaurant
               {restaurants.length > 1 ? "s" : ""} à proximité
             </Text>
@@ -300,7 +300,7 @@ export default function Home() {
             hitSlop={8}
             className="active:opacity-70"
           >
-            <Text className="pb-0.5 text-[14px] font-bold text-brand">
+            <Text className="pb-0.5 text-[16px] font-bold text-brand">
               Voir tout
             </Text>
           </Pressable>
@@ -308,10 +308,10 @@ export default function Home() {
 
         {zone && !zone.covered ? (
           <View className="mx-[22px] mb-3 rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3">
-            <Text className="text-[14px] font-bold text-ink">
+            <Text className="text-[16px] font-bold text-ink">
               Zone non couverte
             </Text>
-            <Text className="mt-1 text-[13px] font-medium text-ink-muted">
+            <Text className="mt-1 text-[15px] font-medium text-ink-muted">
               Quick Serve n’est pas encore disponible à ta position. Explore
               quand même ou déplace le pin plus tard.
             </Text>
@@ -323,10 +323,10 @@ export default function Home() {
             onPress={() => void refresh()}
             className="mx-[22px] mb-3 rounded-[18px] border border-red-200 bg-red-50 px-4 py-3 active:opacity-80"
           >
-            <Text className="text-[14px] font-bold text-red-700">
+            <Text className="text-[16px] font-bold text-red-700">
               {bootstrapError}
             </Text>
-            <Text className="mt-1 text-[13px] font-semibold text-brand">
+            <Text className="mt-1 text-[15px] font-semibold text-brand">
               Toucher pour réessayer
             </Text>
           </Pressable>
@@ -334,16 +334,16 @@ export default function Home() {
 
         <View className="gap-[18px] px-[22px] pt-4">
           {bootstrapLoading && restaurants.length === 0 ? (
-            <Text className="py-8 text-center text-[14px] font-medium text-ink-muted">
+            <Text className="py-8 text-center text-[16px] font-medium text-ink-muted">
               Recherche des restaurants…
             </Text>
           ) : null}
           {!bootstrapLoading && restaurants.length === 0 ? (
             <View className="items-center rounded-[22px] border border-cream-border bg-white px-5 py-10">
-              <Text className="text-center text-[16px] font-extrabold text-ink">
+              <Text className="text-center text-[17px] font-extrabold text-ink">
                 Aucun restaurant pour l’instant
               </Text>
-              <Text className="mt-2 text-center text-[13px] font-medium text-ink-muted">
+              <Text className="mt-2 text-center text-[15px] font-medium text-ink-muted">
                 Dès qu’un resto partenaire est actif près de toi, il apparaîtra
                 ici.
               </Text>
@@ -351,7 +351,7 @@ export default function Home() {
                 onPress={() => void refresh()}
                 className="mt-4 rounded-full bg-brand px-5 py-2.5 active:opacity-90"
               >
-                <Text className="text-[13px] font-bold text-white">Actualiser</Text>
+                <Text className="text-[15px] font-bold text-white">Actualiser</Text>
               </Pressable>
             </View>
           ) : null}
@@ -384,7 +384,7 @@ export default function Home() {
                       className="absolute left-3 top-3 rounded-full bg-white px-3 py-1.5"
                       style={badgeShadow}
                     >
-                      <Text className="text-[12px] font-bold text-ink">
+                      <Text className="text-[14px] font-bold text-ink">
                         {restaurant.promoBadge}
                       </Text>
                     </View>
@@ -407,7 +407,7 @@ export default function Home() {
                   <View className="flex-row items-center justify-between gap-3">
                     <Text
                       numberOfLines={1}
-                      className="flex-1 text-[17px] font-extrabold tracking-tight text-ink"
+                      className="flex-1 text-[18px] font-extrabold tracking-tight text-ink"
                     >
                       {restaurant.name}
                     </Text>
@@ -417,7 +417,7 @@ export default function Home() {
                   </View>
 
                   <View className="mt-2.5 flex-row flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                    <Text className="text-[13px] font-semibold text-ink-soft">
+                    <Text className="text-[15px] font-semibold text-ink-soft">
                       {restaurant.cuisine}
                     </Text>
                     {restaurant.etaMin > 0 ? (
@@ -425,7 +425,7 @@ export default function Home() {
                         <View className="h-[3px] w-[3px] rounded-full bg-ink-hint" />
                         <View className="flex-row items-center gap-1">
                           <Clock size={13} color="#8C8279" />
-                          <Text className="text-[13px] font-medium text-ink-muted">
+                          <Text className="text-[15px] font-medium text-ink-muted">
                             {restaurant.etaMin === restaurant.etaMax
                               ? `${restaurant.etaMin} min`
                               : `${restaurant.etaMin}–${restaurant.etaMax} min`}
@@ -438,7 +438,7 @@ export default function Home() {
                         <View className="h-[3px] w-[3px] rounded-full bg-ink-hint" />
                         <View className="flex-row items-center gap-1">
                           <Bike size={14} color="#8C8279" />
-                          <Text className="text-[13px] font-semibold text-ink-muted">
+                          <Text className="text-[15px] font-semibold text-ink-muted">
                             {restaurant.deliveryFeeLabel}
                           </Text>
                         </View>

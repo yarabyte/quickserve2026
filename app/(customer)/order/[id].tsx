@@ -56,7 +56,7 @@ function ScorePicker({
 }) {
   return (
     <View className="mb-3">
-      <Text className="mb-2 text-[13px] font-bold text-ink">{label}</Text>
+      <Text className="mb-2 text-[15px] font-bold text-ink">{label}</Text>
       <View className="flex-row gap-2">
         {[1, 2, 3, 4, 5].map((n) => (
           <Pressable
@@ -67,7 +67,7 @@ function ScorePicker({
             }`}
           >
             <Text
-              className={`text-[14px] font-extrabold ${
+              className={`text-[16px] font-extrabold ${
                 value === n ? "text-white" : "text-ink"
               }`}
             >
@@ -364,7 +364,7 @@ export default function OrderDetail() {
       <View className="flex-1 bg-cream-bg">
         <ScreenHeader title="Commande" />
         <View className="flex-1 items-center justify-center px-8">
-          <Text className="mb-4 text-center text-[16px] font-bold text-ink">
+          <Text className="mb-4 text-center text-[17px] font-bold text-ink">
             {error || "Commande introuvable"}
           </Text>
           <Button label="Mes commandes" onPress={() => router.replace("/(customer)/orders")} />
@@ -403,17 +403,17 @@ export default function OrderDetail() {
             style={softShadow}
             className="mb-4 rounded-[22px] border border-cream-border bg-white px-4 py-4"
           >
-            <Text className="text-[12px] font-bold tracking-wide text-ink-muted">
+            <Text className="text-[14px] font-bold tracking-wide text-ink-muted">
               STATUT
             </Text>
             <Text className="mt-1 text-[22px] font-extrabold text-ink">
               {orderStatusLabel(order.status)}
             </Text>
-            <Text className="mt-1 text-[14px] font-semibold text-ink-muted">
+            <Text className="mt-1 text-[16px] font-semibold text-ink-muted">
               {order.restaurant_name || snapshot?.restaurantName || "Restaurant"}
             </Text>
             {order.dropoff_address ? (
-              <Text className="mt-2 text-[13px] font-medium text-ink-muted">
+              <Text className="mt-2 text-[15px] font-medium text-ink-muted">
                 {order.dropoff_address}
               </Text>
             ) : null}
@@ -424,7 +424,7 @@ export default function OrderDetail() {
                   onChangeText={setAddressDraft}
                   placeholder="Nouvelle adresse de livraison"
                   placeholderTextColor="#A79C8D"
-                  className="h-12 rounded-2xl border border-cream-border bg-cream-bg px-3 text-[14px] font-medium text-ink"
+                  className="h-12 rounded-2xl border border-cream-border bg-cream-bg px-3 text-[16px] font-medium text-ink"
                 />
                 <Button
                   label="Mettre à jour l’adresse"
@@ -441,7 +441,7 @@ export default function OrderDetail() {
               style={softShadow}
               className="mb-4 items-center rounded-[22px] border border-cream-border bg-white px-4 py-5"
             >
-              <Text className="text-[12px] font-bold tracking-wide text-ink-muted">
+              <Text className="text-[14px] font-bold tracking-wide text-ink-muted">
                 CODE DE REMISE
               </Text>
               <Text className="mt-1 text-[32px] font-extrabold tracking-[4px] text-ink">
@@ -471,17 +471,17 @@ export default function OrderDetail() {
                       />
                     ) : null}
                   </View>
-                  <Text className="min-w-0 flex-1 text-[15px] font-bold text-ink">
+                  <Text className="min-w-0 flex-1 text-[16px] font-bold text-ink">
                     {item.quantity}× {item.name}
                   </Text>
-                  <Text className="text-[14px] font-bold text-ink">
+                  <Text className="text-[16px] font-bold text-ink">
                     {formatPrice(item.price * item.quantity)}
                   </Text>
                 </View>
               ))}
             </View>
           ) : (
-            <Text className="mb-4 text-[13px] font-medium text-ink-muted">
+            <Text className="mb-4 text-[15px] font-medium text-ink-muted">
               {order.item_count
                 ? `${order.item_count} article${order.item_count > 1 ? "s" : ""}`
                 : "Détail des articles indisponible."}
@@ -493,42 +493,42 @@ export default function OrderDetail() {
             className="mb-4 rounded-[22px] border border-cream-border bg-white px-4 py-4"
           >
             <View className="mb-2 flex-row justify-between">
-              <Text className="text-[14px] text-ink-muted">Articles</Text>
-              <Text className="text-[14px] font-semibold text-ink">
+              <Text className="text-[16px] text-ink-muted">Articles</Text>
+              <Text className="text-[16px] font-semibold text-ink">
                 {formatPrice(order.items_net)}
               </Text>
             </View>
             <View className="mb-2 flex-row justify-between">
-              <Text className="text-[14px] text-ink-muted">Livraison</Text>
-              <Text className="text-[14px] font-semibold text-ink">
+              <Text className="text-[16px] text-ink-muted">Livraison</Text>
+              <Text className="text-[16px] font-semibold text-ink">
                 {formatPrice(order.delivery_fee)}
               </Text>
             </View>
             <View className="mb-2 flex-row justify-between">
-              <Text className="text-[14px] text-ink-muted">Service</Text>
-              <Text className="text-[14px] font-semibold text-ink">
+              <Text className="text-[16px] text-ink-muted">Service</Text>
+              <Text className="text-[16px] font-semibold text-ink">
                 {formatPrice(order.service_fee)}
               </Text>
             </View>
             {order.promo_discount > 0 ? (
               <View className="mb-2 flex-row justify-between">
-                <Text className="text-[14px] text-success">Promo</Text>
-                <Text className="text-[14px] font-semibold text-success">
+                <Text className="text-[16px] text-success">Promo</Text>
+                <Text className="text-[16px] font-semibold text-success">
                   −{formatPrice(order.promo_discount)}
                 </Text>
               </View>
             ) : null}
             {order.tip > 0 ? (
               <View className="mb-2 flex-row justify-between">
-                <Text className="text-[14px] text-ink-muted">Pourboire</Text>
-                <Text className="text-[14px] font-semibold text-ink">
+                <Text className="text-[16px] text-ink-muted">Pourboire</Text>
+                <Text className="text-[16px] font-semibold text-ink">
                   {formatPrice(order.tip)}
                 </Text>
               </View>
             ) : null}
             <View className="mt-2 flex-row justify-between border-t border-cream-border pt-3">
-              <Text className="text-[17px] font-extrabold text-ink">Total</Text>
-              <Text className="text-[17px] font-extrabold text-ink">
+              <Text className="text-[18px] font-extrabold text-ink">Total</Text>
+              <Text className="text-[18px] font-extrabold text-ink">
                 {formatPrice(order.total_charged)}
               </Text>
             </View>
@@ -539,7 +539,7 @@ export default function OrderDetail() {
               style={softShadow}
               className="mb-4 rounded-[22px] border border-cream-border bg-white px-4 py-4"
             >
-              <Text className="mb-3 text-[17px] font-extrabold text-ink">
+              <Text className="mb-3 text-[18px] font-extrabold text-ink">
                 Noter la commande
               </Text>
               <ScorePicker
@@ -578,7 +578,7 @@ export default function OrderDetail() {
                 placeholder="Commentaire (optionnel, 1000 caractères)"
                 placeholderTextColor="#A79C8D"
                 multiline
-                className="mt-1 min-h-[88px] rounded-2xl border border-cream-border bg-cream-bg px-3 py-3 text-[14px] font-medium text-ink"
+                className="mt-1 min-h-[88px] rounded-2xl border border-cream-border bg-cream-bg px-3 py-3 text-[16px] font-medium text-ink"
               />
               <View className="mt-3">
                 <Button
@@ -589,7 +589,7 @@ export default function OrderDetail() {
               </View>
             </View>
           ) : order.status === "DELIVERED" && rated ? (
-            <Text className="mb-4 text-[13px] font-semibold text-success">
+            <Text className="mb-4 text-[15px] font-semibold text-success">
               Merci, ton avis a été envoyé.
             </Text>
           ) : null}
@@ -631,10 +631,10 @@ export default function OrderDetail() {
               key={row.id}
               className="mb-3 rounded-[20px] border border-cream-border bg-white p-4"
             >
-              <Text className="text-[15px] font-extrabold text-ink">
+              <Text className="text-[16px] font-extrabold text-ink">
                 Article indisponible
               </Text>
-              <Text className="mt-1 text-[13px] font-medium text-ink-muted">
+              <Text className="mt-1 text-[15px] font-medium text-ink-muted">
                 {row.proposal || row.item_name || "Le restaurant propose un remplacement."}
               </Text>
               <View className="mt-3 flex-row gap-2">
@@ -680,15 +680,15 @@ export default function OrderDetail() {
 
           {canClaim ? (
             <View className="mt-3 gap-2">
-              <Text className="text-[13px] font-bold text-ink">Réclamation</Text>
+              <Text className="text-[15px] font-bold text-ink">Réclamation</Text>
               <TextInput
                 value={claimNote}
                 onChangeText={setClaimNote}
                 placeholder="Décris le problème"
                 placeholderTextColor="#A79C8D"
-                className="h-11 rounded-xl border border-cream-border bg-white px-3 text-[14px] font-medium text-ink"
+                className="h-11 rounded-xl border border-cream-border bg-white px-3 text-[16px] font-medium text-ink"
               />
-              <Text className="text-[12px] font-medium text-ink-muted">
+              <Text className="text-[14px] font-medium text-ink-muted">
                 Le montant est calculé par le serveur à partir des articles. Le
                 suivi de la réclamation n’est pas consultable ici.
               </Text>
@@ -710,7 +710,7 @@ export default function OrderDetail() {
                     onPress={() => onClaim(reason)}
                     className="rounded-full border border-cream-border bg-white px-3 py-1.5"
                   >
-                    <Text className="text-[12px] font-bold text-ink">{label}</Text>
+                    <Text className="text-[14px] font-bold text-ink">{label}</Text>
                   </Pressable>
                 ))}
               </View>

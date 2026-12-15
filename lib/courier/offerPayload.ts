@@ -69,24 +69,37 @@ export function offerFromPushData(
   );
   if (!id) return null;
 
-  return {
-    id,
-    event: eventOf(data) || eventOf(nested) || undefined,
-    missionId: pickString(nested, "mission_id", "missionId"),
-    expiresAt: pickString(nested, "expires_at", "expiresAt"),
-    fare: pickNumber(
+  const termsRaw = asRecord(nested.terms);
+  const etaSeconds = pickNumber(nested, "eta_seconds", "etaSeconds");
+  const estEarnings = pickNumber(
+    nested,
+    "est_earnings_xaf",
+    "estEarningsXaf",
+    "fare_xaf"
+  );
+  const fare =
+    pickNumber(
       nested,
       "fare",
       "payout",
       "amount",
       "courier_payout",
-      "courier_share"
-    ),
+      "courier_share",
+      "est_earnings_xaf"
+    ) ?? estEarnings;
+
+  return {
+    id,
+    event: eventOf(data) || eventOf(nested) || undefined,
+    missionId: pickString(nested, "mission_id", "missionId"),
+    expiresAt: pickString(nested, "expires_at", "expiresAt"),
+    fare,
     currency: pickString(nested, "currency", "currency_code") ?? "XAF",
     pickupName: pickString(
       nested,
       "pickup_name",
       "restaurant_name",
+      "restaurant",
       "pickupName",
       "restaurantName"
     ),
@@ -100,7 +113,8 @@ export function offerFromPushData(
       nested,
       "pickup_distance_m",
       "pickup_distance",
-      "pickupDistanceM"
+      "pickupDistanceM",
+      "distance_m"
     ),
     dropoffAddress: pickString(
       nested,
@@ -114,14 +128,25 @@ export function offerFromPushData(
       "dropoff_distance",
       "dropoffDistanceM"
     ),
-    etaMinutes: pickNumber(nested, "eta_minutes", "etaMinutes", "eta"),
+    etaMinutes:
+      pickNumber(nested, "eta_minutes", "etaMinutes", "eta") ??
+      (etaSeconds != null ? Math.max(1, Math.round(etaSeconds / 60)) : undefined),
     totalDistanceM: pickNumber(
       nested,
       "total_distance_m",
       "total_distance",
-      "totalDistanceM"
+      "totalDistanceM",
+      "trip_m"
     ),
     orderIds: pickStringArray(nested, "order_ids", "orderIds", "order_id"),
+    premiumXaf: pickNumber(nested, "premium_xaf", "premiumXaf"),
+    estEarningsXaf: estEarnings,
+    pickupLat: pickNumber(nested, "pickup_lat", "pickupLat"),
+    pickupLng: pickNumber(nested, "pickup_lng", "pickupLng"),
+    dropoffLat: pickNumber(nested, "dropoff_lat", "dropoffLat"),
+    dropoffLng: pickNumber(nested, "dropoff_lng", "dropoffLng"),
+    wave: pickNumber(nested, "wave"),
+    terms: termsRaw ?? undefined,
   };
 }
 
@@ -171,7 +196,13 @@ export function classifyCourierPush(
   ) {
     return { kind: "rest" };
   }
-  if (offer && (event.includes("offer") || event.includes("course") || !event)) {
+  if (
+    offer &&
+    (event === "offer" ||
+      event.includes("offer") ||
+      event.includes("course") ||
+      !event)
+  ) {
     return { kind: "offer", offer };
   }
   if (offer) return { kind: "offer", offer };

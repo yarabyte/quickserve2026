@@ -7,12 +7,9 @@ import React, {
   useState,
 } from "react";
 import { Platform } from "react-native";
-import Constants from "expo-constants";
 import * as Location from "expo-location";
-import * as Notifications from "expo-notifications";
 import { useAuth } from "@/context/AuthContext";
 import { fetchConfig, type AppConfig } from "@/lib/api/config";
-import { registerPushToken } from "@/lib/api/devices";
 import {
   getNotificationPreferences,
   isPreferenceEnabled,
@@ -35,10 +32,12 @@ import {
   type ZoneResolve,
 } from "@/lib/api/zones";
 import { rememberFromDiscovery } from "@/lib/restaurantMetaCache";
+import { loadStoredPushToken } from "@/lib/auth/pushTokenStorage";
 import {
-  loadStoredPushToken,
-  saveStoredPushToken,
-} from "@/lib/auth/pushTokenStorage";
+  registerCurrentFcmToken,
+  registerPushTokenFromString,
+  subscribeFcmTokenRefresh,
+} from "@/lib/notifications/fcmToken";
 
 /** Yaoundé — covered zone used in the client bootstrap contract examples. */
 const FALLBACK_COORDS = COVERED_FALLBACK_COORDS;
@@ -165,28 +164,10 @@ async function getCoords(): Promise<Coords> {
 }
 
 async function syncPushToken(): Promise<void> {
-  // API accepts only android|ios — never send `web` (§3.5 / platform_invalid).
+  // API accepts only android|ios FCM tokens — never APNs hex (§3 guide).
   if (Platform.OS !== "ios" && Platform.OS !== "android") return;
   try {
-    const { status: existing } = await Notifications.getPermissionsAsync();
-    let finalStatus = existing;
-    if (existing !== "granted") {
-      const asked = await Notifications.requestPermissionsAsync();
-      finalStatus = asked.status;
-    }
-    if (finalStatus !== "granted") return;
-
-    const device = await Notifications.getDevicePushTokenAsync();
-    const token = typeof device.data === "string" ? device.data : null;
-    if (!token) return;
-
-    await registerPushToken({
-      token,
-      platform: Platform.OS,
-      app_version: Constants.expoConfig?.version ?? "1.0.0",
-      locale: "fr",
-    });
-    await saveStoredPushToken(token);
+    await registerCurrentFcmToken();
   } catch {
     // Push registration is best-effort during bootstrap.
   }
@@ -274,6 +255,13 @@ export function BootstrapProvider({ children }: { children: React.ReactNode }) {
     if (bootstrapping) return;
     void refresh();
   }, [bootstrapping, session?.accountId, session?.role, refresh]);
+
+  useEffect(() => {
+    if (!session) return;
+    return subscribeFcmTokenRefresh((token) => {
+      void registerPushTokenFromString(token).catch(() => {});
+    });
+  }, [session?.accountId]);
 
   const isNotifEnabled = useCallback(
     (

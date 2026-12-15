@@ -166,7 +166,7 @@ export default function Orders() {
       <ScreenHeader title="Mes commandes" />
 
       <View className="bg-cream-card pb-3">
-        <Text className="px-[22px] text-[13px] font-medium text-ink-muted">
+        <Text className="px-[22px] text-[15px] font-medium text-ink-muted">
           {session && !loading
             ? `${orders.length} commande${orders.length > 1 ? "s" : ""}`
             : "Historique"}
@@ -272,32 +272,32 @@ export default function Orders() {
                       <View className="flex-row items-center gap-2">
                         <Text
                           numberOfLines={1}
-                          className="flex-1 text-[16px] font-extrabold tracking-tight text-ink"
+                          className="flex-1 text-[17px] font-extrabold tracking-tight text-ink"
                         >
                           {order.restaurant_name}
                         </Text>
-                        <Text className="text-[12px] font-semibold text-ink-muted">
+                        <Text className="text-[14px] font-semibold text-ink-muted">
                           {dateLabel}
                         </Text>
                         <ChevronRight size={16} color="#B0A594" />
                       </View>
                       <Text
                         numberOfLines={1}
-                        className="mt-0.5 text-[13px] font-medium text-ink-muted"
+                        className="mt-0.5 text-[15px] font-medium text-ink-muted"
                       >
                         {itemSummary(order, snap)}
                       </Text>
                       <View className="mt-2 flex-row items-center justify-between gap-2">
-                        <Text className="text-[15px] font-extrabold text-ink">
+                        <Text className="text-[16px] font-extrabold text-ink">
                           {formatPrice(order.total_charged)}
                         </Text>
                         <View className={`rounded-full px-2.5 py-1 ${tone.bg}`}>
-                          <Text className={`text-[11px] font-extrabold ${tone.text}`}>
+                          <Text className={`text-[13px] font-extrabold ${tone.text}`}>
                             {orderStatusLabel(order.status)}
                           </Text>
                         </View>
                       </View>
-                      <Text className="mt-1 text-[11px] font-semibold text-ink-faint">
+                      <Text className="mt-1 text-[13px] font-semibold text-ink-faint">
                         {shortOrderNumber(order.id)}
                       </Text>
                     </View>
@@ -317,7 +317,7 @@ export default function Orders() {
                       onPress={() => openOrder(order)}
                       className="border-t border-cream-border px-3.5 py-3 active:opacity-80"
                     >
-                      <Text className="text-center text-[13px] font-extrabold text-brand">
+                      <Text className="text-center text-[15px] font-extrabold text-brand">
                         Suivre la commande
                       </Text>
                     </Pressable>

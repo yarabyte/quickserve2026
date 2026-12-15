@@ -86,7 +86,7 @@ export function SwipeToConfirm({
     >
       <Animated.Text
         style={[{ color: textColor, paddingLeft: THUMB_SIZE + 8 }, labelStyle]}
-        className="w-full text-center text-[15px] font-extrabold"
+        className="w-full text-center text-[16px] font-extrabold"
       >
         {label}
       </Animated.Text>

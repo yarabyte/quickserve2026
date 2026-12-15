@@ -80,7 +80,7 @@ export default function CourierEarnings() {
           <Text className="text-[24px] font-extrabold tracking-tight text-cloud">
             Gains
           </Text>
-          <Text className="mt-1 text-[13px] font-medium text-cloud-muted">
+          <Text className="mt-1 text-[15px] font-medium text-cloud-muted">
             Livraison + pourboire des courses terminées, y compris en test
           </Text>
         </View>
@@ -102,7 +102,7 @@ export default function CourierEarnings() {
               end={{ x: 1, y: 1 }}
               style={{ padding: 22 }}
             >
-              <Text className="text-[13px] font-bold text-white/80">
+              <Text className="text-[15px] font-bold text-white/80">
                 Gains cumulés
               </Text>
               <Text className="mt-1.5 text-[40px] font-extrabold tracking-tight text-white">
@@ -110,7 +110,7 @@ export default function CourierEarnings() {
               </Text>
               <View className="mt-3.5 flex-row items-center gap-1.5 self-start rounded-full bg-white/20 px-3 py-1.5">
                 <TrendingUp size={13} color="#fff" />
-                <Text className="text-[12px] font-extrabold text-white">
+                <Text className="text-[14px] font-extrabold text-white">
                   {earnings?.currency || "XAF"}
                   {local.tips > 0
                     ? ` · dont ${formatPrice(local.tips)} pourboire`
@@ -121,7 +121,7 @@ export default function CourierEarnings() {
           </View>
 
           <View>
-            <Text className="mb-3 text-[13px] font-bold tracking-wide text-cloud-muted">
+            <Text className="mb-3 text-[15px] font-bold tracking-wide text-cloud-muted">
               ESPÈCES
             </Text>
             <View
@@ -162,10 +162,10 @@ export default function CourierEarnings() {
             className="rounded-[20px] border border-night-border bg-night-card p-4"
             style={styles.cardShadow}
           >
-            <Text className="text-[15px] font-extrabold text-cloud">
+            <Text className="text-[16px] font-extrabold text-cloud">
               Déclarer une remise
             </Text>
-            <Text className="mt-1 text-[12px] font-medium text-cloud-muted">
+            <Text className="mt-1 text-[14px] font-medium text-cloud-muted">
               Le partenaire confirme le comptage. Un écart ouvre un litige, ça
               ne débite pas en silence.
             </Text>
@@ -175,7 +175,7 @@ export default function CourierEarnings() {
               keyboardType="number-pad"
               placeholder="Montant en XAF"
               placeholderTextColor="#7C7160"
-              className="mt-3 h-12 rounded-2xl border border-night-border bg-night-well px-4 text-[16px] font-bold text-cloud"
+              className="mt-3 h-12 rounded-2xl border border-night-border bg-night-well px-4 text-[17px] font-bold text-cloud"
             />
             <Button
               label="Déclarer la remise"
@@ -187,7 +187,7 @@ export default function CourierEarnings() {
             />
           </View>
 
-          <Text className="text-center text-[12px] font-medium text-cloud-faint">
+          <Text className="text-center text-[14px] font-medium text-cloud-faint">
             {completed} course{completed > 1 ? "s" : ""} enregistrée
             {completed > 1 ? "s" : ""} sur cet appareil
           </Text>
@@ -221,12 +221,12 @@ function Row({
         <Icon size={20} color="#F79256" />
       </View>
       <View className="min-w-0 flex-1">
-        <Text className="text-[15px] font-bold text-cloud">{label}</Text>
-        <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+        <Text className="text-[16px] font-bold text-cloud">{label}</Text>
+        <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
           {sub}
         </Text>
       </View>
-      <Text className="text-[15px] font-extrabold text-cloud">{amount}</Text>
+      <Text className="text-[16px] font-extrabold text-cloud">{amount}</Text>
     </View>
   );
 }

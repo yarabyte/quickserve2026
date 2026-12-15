@@ -291,7 +291,7 @@ export function RestaurantOrdersPanel({
     return (
       <View className="items-center rounded-[22px] border border-cream-border bg-white py-16">
         <ActivityIndicator color="#EE5A24" />
-        <Text className="mt-3 text-[13px] font-semibold text-ink-muted">
+        <Text className="mt-3 text-[15px] font-semibold text-ink-muted">
           Chargement des commandes…
         </Text>
       </View>
@@ -302,14 +302,14 @@ export function RestaurantOrdersPanel({
       <View className="gap-4">
       <RestaurantDeliverySettings restaurantId={restaurantId} />
       <View className="rounded-[22px] border border-cream-border bg-white p-5">
-        <Text className="text-[17px] font-extrabold text-ink">
+        <Text className="text-[18px] font-extrabold text-ink">
           Valider les commandes
         </Text>
-        <Text className="mt-1 text-[13px] font-medium leading-5 text-ink-soft">
+        <Text className="mt-1 text-[15px] font-medium leading-5 text-ink-soft">
           Accepte la commande, prépare-la, puis appuie sur Terminé. C’est
           seulement à ce moment-là qu’elle apparaît chez le livreur.
         </Text>
-        <Text className="mt-3 text-[12px] font-bold uppercase tracking-wide text-ink-muted">
+        <Text className="mt-3 text-[14px] font-bold uppercase tracking-wide text-ink-muted">
           Temps de préparation
         </Text>
         <View className="mt-2 flex-row flex-wrap gap-2">
@@ -324,7 +324,7 @@ export function RestaurantOrdersPanel({
                 }`}
               >
                 <Text
-                  className={`text-[12px] font-bold ${
+                  className={`text-[14px] font-bold ${
                     selected ? "text-white" : "text-ink-soft"
                   }`}
                 >
@@ -338,14 +338,14 @@ export function RestaurantOrdersPanel({
 
       {error ? (
         <View className="rounded-[16px] border border-red-200 bg-red-50 px-4 py-3">
-          <Text className="text-[13px] font-semibold leading-5 text-red-600">
+          <Text className="text-[15px] font-semibold leading-5 text-red-600">
             {error}
           </Text>
         </View>
       ) : null}
       {readyNotice ? (
         <View className="rounded-[16px] border border-success/25 bg-success/10 px-4 py-3">
-          <Text className="text-[13px] font-semibold leading-5 text-success">
+          <Text className="text-[15px] font-semibold leading-5 text-success">
             {readyNotice}
           </Text>
         </View>
@@ -353,7 +353,7 @@ export function RestaurantOrdersPanel({
 
       <Section title="À valider" count={incoming.length}>
         {incoming.length === 0 ? (
-          <Text className="px-1 text-[13px] font-medium text-ink-muted">
+          <Text className="px-1 text-[15px] font-medium text-ink-muted">
             Aucune nouvelle commande à accepter.
           </Text>
         ) : (
@@ -539,8 +539,8 @@ function Section({
   return (
     <View className="gap-3">
       <View className="flex-row items-end justify-between px-1">
-        <Text className="text-[16px] font-extrabold text-ink">{title}</Text>
-        <Text className="text-[12px] font-bold text-ink-muted">{count}</Text>
+        <Text className="text-[17px] font-extrabold text-ink">{title}</Text>
+        <Text className="text-[14px] font-bold text-ink-muted">{count}</Text>
       </View>
       {children}
     </View>
@@ -574,22 +574,22 @@ function OrderCard({
     <View className="rounded-[20px] border border-cream-border bg-white p-4">
       <View className="flex-row items-start justify-between gap-3">
         <View className="min-w-0 flex-1">
-          <Text className="text-[15px] font-extrabold text-ink">
+          <Text className="text-[16px] font-extrabold text-ink">
             {shortOrderNumber(order.id)}
           </Text>
-          <Text className="mt-0.5 text-[12px] font-semibold text-ink-muted">
+          <Text className="mt-0.5 text-[14px] font-semibold text-ink-muted">
             {orderStatusLabel(order.status)}
             {order.payment_method ? ` · ${order.payment_method}` : ""}
             {(order.escalation_count ?? 0) > 0 ? " · relancée" : ""}
           </Text>
           {order.acceptance_due_at && order.status === "PAID" ? (
-            <Text className="mt-1 text-[12px] font-bold text-brand">
+            <Text className="mt-1 text-[14px] font-bold text-brand">
               À accepter avant {formatDue(order.acceptance_due_at)}
             </Text>
           ) : null}
         </View>
         {order.total_charged != null ? (
-          <Text className="text-[14px] font-extrabold text-brand">
+          <Text className="text-[16px] font-extrabold text-brand">
             {formatPrice(order.total_charged)}
           </Text>
         ) : null}
@@ -599,7 +599,7 @@ function OrderCard({
           {order.items.map((item, index) => (
             <Text
               key={`${item.name}-${index}`}
-              className="text-[13px] font-medium text-ink"
+              className="text-[15px] font-medium text-ink"
             >
               {item.quantity}× {item.name}
               {item.note ? ` — ${item.note}` : ""}
@@ -607,23 +607,23 @@ function OrderCard({
           ))}
         </View>
       ) : order.item_count ? (
-        <Text className="mt-3 text-[13px] font-medium text-ink-muted">
+        <Text className="mt-3 text-[15px] font-medium text-ink-muted">
           {order.item_count} article{order.item_count > 1 ? "s" : ""}
         </Text>
       ) : null}
       {order.dropoff_notes ? (
-        <Text className="mt-2 text-[12px] font-medium text-ink-soft">
+        <Text className="mt-2 text-[14px] font-medium text-ink-soft">
           Note : {order.dropoff_notes}
         </Text>
       ) : null}
       {extra}
       {footnote ? (
-        <Text className="mt-2 text-[12px] font-medium text-ink-soft">
+        <Text className="mt-2 text-[14px] font-medium text-ink-soft">
           {footnote}
         </Text>
       ) : null}
       {cardError ? (
-        <Text className="mt-2 text-[13px] font-semibold text-red-600">
+        <Text className="mt-2 text-[15px] font-semibold text-red-600">
           {cardError}
         </Text>
       ) : null}
@@ -654,7 +654,7 @@ function OrderCard({
                   disabled={busy}
                   className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 active:opacity-70"
                 >
-                  <Text className="text-[12px] font-bold text-red-600">
+                  <Text className="text-[14px] font-bold text-red-600">
                     {reason.label}
                   </Text>
                 </Pressable>
@@ -700,13 +700,13 @@ function PickupCode({
   if (!code) return null;
   return (
     <View className="mt-3 items-center rounded-2xl bg-cream-bg px-3 py-3">
-      <Text className="text-[11px] font-bold tracking-wide text-ink-muted">
+      <Text className="text-[13px] font-bold tracking-wide text-ink-muted">
         CODE DE RETRAIT
       </Text>
       <Text className="mt-1 text-[28px] font-extrabold tracking-[4px] text-ink">
         {code}
       </Text>
-      <Text className="mt-1 text-center text-[12px] font-medium text-ink-muted">
+      <Text className="mt-1 text-center text-[14px] font-medium text-ink-muted">
         Montre ce code au livreur. Il n’est pas envoyé dans son application.
       </Text>
     </View>
@@ -742,7 +742,7 @@ function LineAdjust({
               onPress={() => onRemove(line)}
               className="rounded-full border border-cream-border px-3 py-1.5"
             >
-              <Text className="text-[12px] font-bold text-ink">
+              <Text className="text-[14px] font-bold text-ink">
                 Retirer {line.name}
               </Text>
             </Pressable>
@@ -751,7 +751,7 @@ function LineAdjust({
               onPress={() => onReplace(line)}
               className="rounded-full border border-cream-border px-3 py-1.5"
             >
-              <Text className="text-[12px] font-bold text-ink">Remplacer</Text>
+              <Text className="text-[14px] font-bold text-ink">Remplacer</Text>
             </Pressable>
           </View>
           {replacing === line.lineId ? (
@@ -763,7 +763,7 @@ function LineAdjust({
                   onPress={() => onPickReplacement(item.id)}
                   className="rounded-full bg-cream-bg px-3 py-1.5"
                 >
-                  <Text className="text-[12px] font-bold text-ink">{item.name}</Text>
+                  <Text className="text-[14px] font-bold text-ink">{item.name}</Text>
                 </Pressable>
               ))}
             </View>
@@ -805,12 +805,12 @@ function CourierRating({
     <View className="mt-3 gap-2">
       {rows.map(([key, label]) => (
         <View key={key} className="flex-row items-center justify-between">
-          <Text className="text-[12px] font-semibold text-ink">{label}</Text>
+          <Text className="text-[14px] font-semibold text-ink">{label}</Text>
           <View className="flex-row gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
               <Pressable key={n} onPress={() => setScores((prev) => ({ ...prev, [key]: n }))}>
                 <Text
-                  className={`text-[14px] font-extrabold ${
+                  className={`text-[16px] font-extrabold ${
                     n <= scores[key] ? "text-brand" : "text-ink-faint"
                   }`}
                 >
@@ -826,7 +826,7 @@ function CourierRating({
         onChangeText={(value) => setComment(value.slice(0, 1000))}
         placeholder="Commentaire"
         placeholderTextColor="#A79C8D"
-        className="h-11 rounded-xl border border-cream-border bg-cream-bg px-3 text-[14px] font-medium text-ink"
+        className="h-11 rounded-xl border border-cream-border bg-cream-bg px-3 text-[16px] font-medium text-ink"
       />
       <Button
         label="Noter le livreur"

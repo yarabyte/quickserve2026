@@ -17,9 +17,9 @@ export function Checkbox({
           checked ? "border-brand bg-brand" : "border-cream-borderStrong bg-white"
         }`}
       >
-        {checked ? <Text className="text-[12px] font-extrabold text-white">✓</Text> : null}
+        {checked ? <Text className="text-[14px] font-extrabold text-white">✓</Text> : null}
       </View>
-      <Text className="flex-1 text-[13px] leading-[1.4] text-ink-soft">{label}</Text>
+      <Text className="flex-1 text-[15px] leading-[1.4] text-ink-soft">{label}</Text>
     </Pressable>
   );
 }

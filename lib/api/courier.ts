@@ -449,7 +449,9 @@ export function respondToOffer(
   accept: boolean,
   reason?: string
 ) {
-  const body: { accept: boolean; reason?: string } = { accept };
+  const body: { action: "accept" | "refuse"; reason?: string } = {
+    action: accept ? "accept" : "refuse",
+  };
   if (!accept && reason) body.reason = reason;
   return authedRequest<OfferRespondResult>(
     `/offers/${encodeURIComponent(offerId)}/respond`,
@@ -459,6 +461,33 @@ export function respondToOffer(
       idempotencyKey: newIdempotencyKey(),
     }
   );
+}
+
+export type CourierOfferListItem = {
+  id: string;
+  mission_id?: string;
+  wave?: number;
+  eta_seconds?: number;
+  distance_m?: number;
+  expires_at?: string;
+  restaurant_id?: string;
+  restaurant?: string;
+  pickup_lat?: number;
+  pickup_lng?: number;
+  dropoff_lat?: number;
+  dropoff_lng?: number;
+  premium_xaf?: number;
+  est_earnings_xaf?: number;
+  terms?: Record<string, unknown>;
+};
+
+export type CourierOffersPage = {
+  items: CourierOfferListItem[];
+  server_time?: number;
+};
+
+export function listCourierOffers(signal?: AbortSignal) {
+  return authedRequest<CourierOffersPage>("/courier/offers", { signal });
 }
 
 export function updateMissionStatus(

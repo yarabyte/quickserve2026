@@ -173,7 +173,7 @@ export default function Signup() {
               <View className="h-[32px] w-[32px] items-center justify-center rounded-[9px] bg-brand">
                 <Logo size={18} />
               </View>
-              <Text className="text-[16px] font-extrabold tracking-tight text-white">
+              <Text className="text-[17px] font-extrabold tracking-tight text-white">
                 {APP_DISPLAY_NAME}
               </Text>
             </View>
@@ -184,7 +184,7 @@ export default function Signup() {
             <Text className="mb-1.5 px-2 text-[32px] font-extrabold leading-[1.08] tracking-tight text-white">
               Créer un compte
             </Text>
-            <Text className="mb-4 px-2 text-[15px] leading-[1.4] text-white/75">
+            <Text className="mb-4 px-2 text-[16px] leading-[1.4] text-white/75">
               E-mail ou téléphone, puis vérification par code.
             </Text>
 
@@ -198,7 +198,7 @@ export default function Signup() {
               >
                 {ROLES.length > 1 ? (
                   <>
-                    <Text className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">
+                    <Text className="mb-2 text-[14px] font-bold uppercase tracking-wide text-ink-faint">
                       Je suis
                     </Text>
                     <View className="mb-4 flex-row gap-2">
@@ -213,13 +213,13 @@ export default function Signup() {
                           }`}
                         >
                           <Text
-                            className={`text-center text-[13px] font-bold ${
+                            className={`text-center text-[15px] font-bold ${
                               role === r.value ? "text-brand" : "text-ink"
                             }`}
                           >
                             {r.label}
                           </Text>
-                          <Text className="mt-0.5 text-center text-[11px] font-medium text-ink-muted">
+                          <Text className="mt-0.5 text-center text-[13px] font-medium text-ink-muted">
                             {r.hint}
                           </Text>
                         </Pressable>
@@ -228,10 +228,10 @@ export default function Signup() {
                   </>
                 ) : (
                   <View className="mb-4 rounded-xl border border-brand bg-brand-tint px-3 py-2.5">
-                    <Text className="text-center text-[13px] font-bold text-brand">
+                    <Text className="text-center text-[15px] font-bold text-brand">
                       Compte livreur
                     </Text>
-                    <Text className="mt-0.5 text-center text-[11px] font-medium text-ink-muted">
+                    <Text className="mt-0.5 text-center text-[13px] font-medium text-ink-muted">
                       Inscription Quick Serve Coursier
                     </Text>
                   </View>
@@ -239,7 +239,7 @@ export default function Signup() {
 
                 {role === "courier" ? (
                   <View className="mb-4">
-                    <Text className="mb-2 text-[12px] font-bold text-ink-muted">
+                    <Text className="mb-2 text-[14px] font-bold text-ink-muted">
                       VÉHICULE
                     </Text>
                     <View className="flex-row flex-wrap gap-2">
@@ -254,7 +254,7 @@ export default function Signup() {
                           }`}
                         >
                           <Text
-                            className={`text-[13px] font-bold ${
+                            className={`text-[15px] font-bold ${
                               vehicle === item.value ? "text-brand" : "text-ink"
                             }`}
                           >
@@ -263,7 +263,7 @@ export default function Signup() {
                         </Pressable>
                       ))}
                     </View>
-                    <Text className="mt-2 text-[11px] font-medium text-ink-muted">
+                    <Text className="mt-2 text-[13px] font-medium text-ink-muted">
                       Fixé à l’inscription. Pour en changer, contacte le support.
                     </Text>
                   </View>
@@ -284,7 +284,7 @@ export default function Signup() {
                       color={method === "email" ? "#EE5A24" : "#8C8279"}
                     />
                     <Text
-                      className={`text-[14px] ${
+                      className={`text-[16px] ${
                         method === "email"
                           ? "font-bold text-ink"
                           : "font-semibold text-ink-muted"
@@ -307,7 +307,7 @@ export default function Signup() {
                       color={method === "phone" ? "#EE5A24" : "#8C8279"}
                     />
                     <Text
-                      className={`text-[14px] ${
+                      className={`text-[16px] ${
                         method === "phone"
                           ? "font-bold text-ink"
                           : "font-semibold text-ink-muted"
@@ -397,7 +397,7 @@ export default function Signup() {
 
                 {error ? (
                   <View className="mt-3">
-                    <Text className="text-[12px] font-semibold text-red-500">
+                    <Text className="text-[14px] font-semibold text-red-500">
                       {error}
                     </Text>
                     {error.includes("déjà un compte") ? (
@@ -411,7 +411,7 @@ export default function Signup() {
                             },
                           } as never)
                         }
-                        className="mt-2 text-[13px] font-bold text-brand"
+                        className="mt-2 text-[15px] font-bold text-brand"
                       >
                         Se connecter avec cet identifiant
                       </Text>
@@ -420,7 +420,7 @@ export default function Signup() {
                 ) : null}
 
                 {rateLimitSec > 0 ? (
-                  <Text className="mt-2 text-[13px] font-semibold text-brand">
+                  <Text className="mt-2 text-[15px] font-semibold text-brand">
                     Trop de codes envoyés · réessaie dans{" "}
                     {formatCountdown(rateLimitSec)}
                   </Text>
@@ -437,7 +437,7 @@ export default function Signup() {
 
                 <Text
                   onPress={() => router.replace(authRoutes().login as never)}
-                  className="mt-5 text-center text-[14px] text-ink-muted"
+                  className="mt-5 text-center text-[16px] text-ink-muted"
                 >
                   Déjà membre ?{" "}
                   <Text className="font-bold text-ink">Se connecter</Text>

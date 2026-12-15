@@ -66,15 +66,15 @@ function InfoRow({
         {icon}
       </View>
       <View className="min-w-0 flex-1">
-        <Text className="text-[12px] font-bold tracking-wide text-ink-muted">
+        <Text className="text-[14px] font-bold tracking-wide text-ink-muted">
           {label}
         </Text>
-        <Text className="mt-0.5 text-[15px] font-bold text-ink" numberOfLines={2}>
+        <Text className="mt-0.5 text-[16px] font-bold text-ink" numberOfLines={2}>
           {value}
         </Text>
       </View>
       <Pressable onPress={onEdit} hitSlop={8}>
-        <Text className="text-[13px] font-bold text-brand">Modifier</Text>
+        <Text className="text-[15px] font-bold text-brand">Modifier</Text>
       </Pressable>
     </View>
   );
@@ -458,7 +458,7 @@ export default function Checkout() {
       >
         {!session ? (
           <View className="mb-4 rounded-[20px] border border-cream-border bg-white p-4">
-            <Text className="text-[14px] font-semibold text-ink">
+            <Text className="text-[16px] font-semibold text-ink">
               Connecte-toi pour commander.
             </Text>
             <View className="mt-3">
@@ -473,10 +473,10 @@ export default function Checkout() {
 
         {zone && !zone.covered ? (
           <View className="mb-4 rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3">
-            <Text className="text-[13px] font-bold text-ink">
+            <Text className="text-[15px] font-bold text-ink">
               Position hors zone livrée
             </Text>
-            <Text className="mt-1 text-[12px] font-medium text-ink-muted">
+            <Text className="mt-1 text-[14px] font-medium text-ink-muted">
               Le devis utilise Yaoundé (zone couverte). Ajoute une adresse dans
               cette zone pour une livraison réelle.
             </Text>
@@ -484,10 +484,10 @@ export default function Checkout() {
         ) : null}
         {!restaurantOpen ? (
           <View className="mb-4 rounded-[20px] border border-red-200 bg-red-50 px-4 py-3">
-            <Text className="text-[13px] font-bold text-red-700">
+            <Text className="text-[15px] font-bold text-red-700">
               Restaurant fermé
             </Text>
-            <Text className="mt-1 text-[12px] font-medium text-ink-muted">
+            <Text className="mt-1 text-[14px] font-medium text-ink-muted">
               Ce restaurant n’accepte pas de commande pour le moment. Reviens à
               l’accueil et choisis un restaurant sans badge « Fermé ».
             </Text>
@@ -522,7 +522,7 @@ export default function Checkout() {
 
         {selectedPayment.needsPayerRef ? (
           <View className="mt-4">
-            <Text className="mb-2 text-[13px] font-bold text-ink">
+            <Text className="mb-2 text-[15px] font-bold text-ink">
               Numéro {selectedPayment.brand}
             </Text>
             <View className="h-12 flex-row items-center rounded-2xl border border-cream-border bg-white px-4">
@@ -532,14 +532,14 @@ export default function Checkout() {
                 keyboardType="phone-pad"
                 placeholder="670000000"
                 placeholderTextColor="#A79C8D"
-                className="flex-1 text-[15px] font-semibold text-ink"
+                className="flex-1 text-[16px] font-semibold text-ink"
               />
             </View>
           </View>
         ) : null}
 
         <View className="mt-6">
-          <Text className="mb-3 text-[17px] font-extrabold tracking-tight text-ink">
+          <Text className="mb-3 text-[18px] font-extrabold tracking-tight text-ink">
             Pourboire livreur
           </Text>
           <View className="flex-row flex-wrap gap-2.5">
@@ -556,7 +556,7 @@ export default function Checkout() {
                   }`}
                 >
                   <Text
-                    className={`text-[14px] ${
+                    className={`text-[16px] ${
                       selected
                         ? "font-extrabold text-brand-dark"
                         : "font-bold text-ink-soft"
@@ -576,7 +576,7 @@ export default function Checkout() {
               }`}
             >
               <Text
-                className={`text-[14px] ${
+                className={`text-[16px] ${
                   tip === "other"
                     ? "font-extrabold text-brand-dark"
                     : "font-bold text-ink-soft"
@@ -594,27 +594,27 @@ export default function Checkout() {
                 keyboardType="number-pad"
                 placeholder="Montant"
                 placeholderTextColor="#A79C8D"
-                className="flex-1 text-[15px] font-semibold text-ink"
+                className="flex-1 text-[16px] font-semibold text-ink"
               />
-              <Text className="text-[15px] font-bold text-ink-muted">XAF</Text>
+              <Text className="text-[16px] font-bold text-ink-muted">XAF</Text>
             </View>
           ) : null}
         </View>
 
         {quote?.eta_range?.min_sec != null && quote.eta_range.max_sec != null ? (
-          <Text className="mt-4 text-[13px] font-semibold text-ink-soft">
+          <Text className="mt-4 text-[15px] font-semibold text-ink-soft">
             Arrivée estimée{" "}
             {Math.round(quote.eta_range.min_sec / 60)}–
             {Math.round(quote.eta_range.max_sec / 60)} min
           </Text>
         ) : null}
         {quote?.route?.distance_m != null ? (
-          <Text className="mt-1 text-[12px] font-medium text-ink-muted">
+          <Text className="mt-1 text-[14px] font-medium text-ink-muted">
             Trajet {(quote.route.distance_m / 1000).toFixed(1).replace(".", ",")} km
           </Text>
         ) : null}
         {quote?.transparency ? (
-          <Text className="mt-2 text-[12px] font-medium leading-5 text-ink-muted">
+          <Text className="mt-2 text-[14px] font-medium leading-5 text-ink-muted">
             {quote.transparency}
           </Text>
         ) : null}
@@ -622,30 +622,30 @@ export default function Checkout() {
         {totals ? (
           <View className="mt-6 rounded-[20px] border border-cream-border bg-white px-4 py-4">
             <View className="mb-2 flex-row justify-between">
-              <Text className="text-[14px] font-medium text-ink-muted">Articles</Text>
-              <Text className="text-[14px] font-semibold text-ink">
+              <Text className="text-[16px] font-medium text-ink-muted">Articles</Text>
+              <Text className="text-[16px] font-semibold text-ink">
                 {formatPrice(totals.items_net)}
               </Text>
             </View>
             {(quote?.adjustments ?? []).map((row, index) => (
               <View key={`${row.code ?? row.label ?? "adj"}-${index}`} className="mb-2">
                 <View className="flex-row justify-between">
-                  <Text className="text-[14px] font-medium text-ink-muted">
+                  <Text className="text-[16px] font-medium text-ink-muted">
                     {row.label || row.code || "Ajustement"}
                   </Text>
-                  <Text className="text-[14px] font-semibold text-ink">
+                  <Text className="text-[16px] font-semibold text-ink">
                     {formatPrice(row.amount ?? 0)}
                   </Text>
                 </View>
                 {row.explanation ? (
-                  <Text className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                  <Text className="mt-0.5 text-[13px] font-medium text-ink-muted">
                     {row.explanation}
                   </Text>
                 ) : null}
               </View>
             ))}
             {quote?.wallet && quote.wallet.sufficient === false ? (
-              <Text className="mb-2 text-[12px] font-semibold text-brand">
+              <Text className="mb-2 text-[14px] font-semibold text-brand">
                 Portefeuille insuffisant
                 {typeof quote.wallet.missing === "number"
                   ? ` · il manque ${formatPrice(quote.wallet.missing)}`
@@ -654,33 +654,33 @@ export default function Checkout() {
               </Text>
             ) : null}
             <View className="mb-2 flex-row justify-between">
-              <Text className="text-[14px] font-medium text-ink-muted">Livraison</Text>
-              <Text className="text-[14px] font-semibold text-ink">
+              <Text className="text-[16px] font-medium text-ink-muted">Livraison</Text>
+              <Text className="text-[16px] font-semibold text-ink">
                 {formatPrice(totals.delivery_fee)}
               </Text>
             </View>
             <View className="mb-2 flex-row justify-between">
-              <Text className="text-[14px] font-medium text-ink-muted">
+              <Text className="text-[16px] font-medium text-ink-muted">
                 Frais de service
               </Text>
-              <Text className="text-[14px] font-semibold text-ink">
+              <Text className="text-[16px] font-semibold text-ink">
                 {formatPrice(totals.service_fee)}
               </Text>
             </View>
             {totals.promo_discount > 0 ? (
               <View className="mb-2 flex-row justify-between">
-                <Text className="text-[13px] font-medium text-success">
+                <Text className="text-[15px] font-medium text-success">
                   Promo {appliedPromo?.code}
                 </Text>
-                <Text className="text-[13px] font-semibold text-success">
+                <Text className="text-[15px] font-semibold text-success">
                   −{formatPrice(totals.promo_discount)}
                 </Text>
               </View>
             ) : null}
             {totals.tip > 0 ? (
               <View className="flex-row justify-between">
-                <Text className="text-[14px] font-medium text-ink-muted">Pourboire</Text>
-                <Text className="text-[14px] font-semibold text-ink">
+                <Text className="text-[16px] font-medium text-ink-muted">Pourboire</Text>
+                <Text className="text-[16px] font-semibold text-ink">
                   {formatPrice(totals.tip)}
                 </Text>
               </View>
@@ -689,19 +689,19 @@ export default function Checkout() {
         ) : quoting ? (
           <View className="mt-6 items-center py-4">
             <ActivityIndicator color="#EE5A24" />
-            <Text className="mt-2 text-[13px] font-medium text-ink-muted">
+            <Text className="mt-2 text-[15px] font-medium text-ink-muted">
               Calcul du devis…
             </Text>
           </View>
         ) : null}
 
         {quoteError ? (
-          <Text className="mt-3 text-[13px] font-semibold text-red-500">
+          <Text className="mt-3 text-[15px] font-semibold text-red-500">
             {quoteError}
           </Text>
         ) : null}
         {submitError ? (
-          <Text className="mt-3 text-[13px] font-semibold text-red-500">
+          <Text className="mt-3 text-[15px] font-semibold text-red-500">
             {submitError}
           </Text>
         ) : null}
@@ -712,8 +712,8 @@ export default function Checkout() {
         style={{ paddingBottom: Math.max(insets.bottom, 16) }}
       >
         <View className="mb-3.5 flex-row justify-between">
-          <Text className="text-[18px] font-extrabold text-ink">Total</Text>
-          <Text className="text-[18px] font-extrabold text-ink">
+          <Text className="text-[19px] font-extrabold text-ink">Total</Text>
+          <Text className="text-[19px] font-extrabold text-ink">
             {totals ? formatPrice(total) : "—"}
           </Text>
         </View>
@@ -742,7 +742,7 @@ export default function Checkout() {
             className="rounded-t-[28px] bg-cream-card px-[22px] pb-10 pt-4"
           >
             <View className="mb-4 h-1 w-10 self-center rounded-full bg-cream-borderStrong" />
-            <Text className="mb-4 text-[18px] font-extrabold tracking-tight text-ink">
+            <Text className="mb-4 text-[19px] font-extrabold tracking-tight text-ink">
               Mode de livraison
             </Text>
             <View className="gap-2.5">

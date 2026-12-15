@@ -20,7 +20,7 @@ export default function Promos() {
         >
 
           {promotions.length === 0 ? (
-            <Text className="text-[14px] font-medium text-ink-muted">
+            <Text className="text-[16px] font-medium text-ink-muted">
               Aucune promotion active pour le moment.
             </Text>
           ) : (
@@ -32,16 +32,16 @@ export default function Promos() {
                   className="rounded-[22px] border border-cream-border bg-white p-4"
                   style={cardShadow}
                 >
-                  <Text className="text-[16px] font-extrabold text-ink">
+                  <Text className="text-[17px] font-extrabold text-ink">
                     {String(promo.title ?? promo.code ?? "Offre Quick Serve")}
                   </Text>
                   {promo.description ? (
-                    <Text className="mt-1 text-[13px] font-medium text-ink-muted">
+                    <Text className="mt-1 text-[15px] font-medium text-ink-muted">
                       {String(promo.description)}
                     </Text>
                   ) : null}
                   {promo.code ? (
-                    <Text className="mt-2 text-[12px] font-bold text-brand">
+                    <Text className="mt-2 text-[14px] font-bold text-brand">
                       Code {String(promo.code)}
                     </Text>
                   ) : null}

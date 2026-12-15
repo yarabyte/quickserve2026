@@ -84,7 +84,7 @@ export default function ForgotPassword() {
               <View className="h-[32px] w-[32px] items-center justify-center rounded-[9px] bg-brand">
                 <Logo size={18} />
               </View>
-              <Text className="text-[16px] font-extrabold tracking-tight text-white">
+              <Text className="text-[17px] font-extrabold tracking-tight text-white">
                 {APP_DISPLAY_NAME}
               </Text>
             </View>
@@ -95,7 +95,7 @@ export default function ForgotPassword() {
             <Text className="mb-1.5 px-2 text-[34px] font-extrabold leading-[1.08] tracking-tight text-white">
               Mot de passe oublié ?
             </Text>
-            <Text className="mb-5 px-2 text-[15px] leading-[1.4] text-white/75">
+            <Text className="mb-5 px-2 text-[16px] leading-[1.4] text-white/75">
               Indique ton e-mail pour recevoir un code de réinitialisation.
             </Text>
 
@@ -125,7 +125,7 @@ export default function ForgotPassword() {
 
               <Text
                 onPress={() => router.back()}
-                className="mt-5 text-center text-[14px] text-ink-muted"
+                className="mt-5 text-center text-[16px] text-ink-muted"
               >
                 Tu t’en souviens ?{" "}
                 <Text className="font-bold text-ink">Se connecter</Text>

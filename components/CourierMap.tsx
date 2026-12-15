@@ -172,7 +172,7 @@ export function CourierMap({
       ) : null}
       <Text
         pointerEvents="none"
-        className="absolute bottom-8 left-3 right-24 text-[10px] font-semibold text-white"
+        className="absolute bottom-8 left-3 right-24 text-[12px] font-semibold text-white"
         style={styles.attribution}
       >
         {tiles.attribution}

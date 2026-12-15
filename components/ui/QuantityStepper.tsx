@@ -19,7 +19,7 @@ export function QuantityStepper({
         <Pressable onPress={onDecrement} hitSlop={8}>
           <Minus size={16} color="#211C18" strokeWidth={2.6} />
         </Pressable>
-        <Text className="min-w-[14px] text-center text-[15px] font-extrabold text-ink">
+        <Text className="min-w-[14px] text-center text-[16px] font-extrabold text-ink">
           {value}
         </Text>
         <Pressable onPress={onIncrement} hitSlop={8}>
@@ -33,7 +33,7 @@ export function QuantityStepper({
       <Pressable onPress={onDecrement} hitSlop={8}>
         <Minus size={20} color="#211C18" strokeWidth={2.4} />
       </Pressable>
-      <Text className="min-w-[18px] text-center text-[18px] font-extrabold text-ink">
+      <Text className="min-w-[18px] text-center text-[19px] font-extrabold text-ink">
         {value}
       </Text>
       <Pressable onPress={onIncrement} hitSlop={8}>

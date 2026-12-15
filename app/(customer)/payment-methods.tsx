@@ -84,9 +84,9 @@ function TxRow({ tx }: { tx: WalletTransaction }) {
   return (
     <View className="border-t border-cream-border px-4 py-3">
       <View className="flex-row items-center justify-between">
-        <Text className="text-[14px] font-bold text-ink">{kindLabel(tx.kind)}</Text>
+        <Text className="text-[16px] font-bold text-ink">{kindLabel(tx.kind)}</Text>
         <Text
-          className={`text-[14px] font-extrabold ${
+          className={`text-[16px] font-extrabold ${
             positive ? "text-success" : "text-ink"
           }`}
         >
@@ -95,7 +95,7 @@ function TxRow({ tx }: { tx: WalletTransaction }) {
         </Text>
       </View>
       {tx.memo ? (
-        <Text className="mt-0.5 text-[12px] font-medium text-ink-muted">
+        <Text className="mt-0.5 text-[14px] font-medium text-ink-muted">
           {tx.memo}
         </Text>
       ) : null}
@@ -241,18 +241,18 @@ export default function PaymentMethods() {
             className="overflow-hidden rounded-[22px] border border-cream-border bg-white"
           >
             <View className="p-4">
-              <Text className="text-[15px] font-extrabold text-ink">
+              <Text className="text-[16px] font-extrabold text-ink">
                 Portefeuille
               </Text>
               <Text className="mt-1 text-[22px] font-extrabold text-ink">
                 {balance != null ? formatPrice(balance) : "—"}
               </Text>
-              <Text className="mt-1 text-[12px] font-medium text-ink-muted">
+              <Text className="mt-1 text-[14px] font-medium text-ink-muted">
                 Solde non retirable. Le crédit Mobile Money ou carte n’apparaît
                 qu’après confirmation de l’opérateur.
               </Text>
               {frozen ? (
-                <Text className="mt-2 text-[13px] font-bold text-brand">
+                <Text className="mt-2 text-[15px] font-bold text-brand">
                   Portefeuille gelé. La recharge est suspendue.
                 </Text>
               ) : null}
@@ -268,7 +268,7 @@ export default function PaymentMethods() {
                     }`}
                   >
                     <Text
-                      className={`text-[12px] font-bold ${
+                      className={`text-[14px] font-bold ${
                         rail === item.id ? "text-white" : "text-ink"
                       }`}
                     >
@@ -283,7 +283,7 @@ export default function PaymentMethods() {
                 keyboardType="number-pad"
                 placeholder="Montant XAF"
                 placeholderTextColor="#A79C8D"
-                className="mt-3 h-12 rounded-2xl border border-cream-border bg-cream-bg px-3 text-[16px] font-bold text-ink"
+                className="mt-3 h-12 rounded-2xl border border-cream-border bg-cream-bg px-3 text-[17px] font-bold text-ink"
               />
               {rail !== "card" ? (
                 <TextInput
@@ -292,16 +292,16 @@ export default function PaymentMethods() {
                   keyboardType="phone-pad"
                   placeholder="670000000"
                   placeholderTextColor="#A79C8D"
-                  className="mt-2 h-12 rounded-2xl border border-cream-border bg-cream-bg px-3 text-[16px] font-bold text-ink"
+                  className="mt-2 h-12 rounded-2xl border border-cream-border bg-cream-bg px-3 text-[17px] font-bold text-ink"
                 />
               ) : (
-                <Text className="mt-2 text-[12px] font-medium text-ink-muted">
+                <Text className="mt-2 text-[14px] font-medium text-ink-muted">
                   La carte se saisit sur la page de paiement, jamais dans Quick
                   Serve.
                 </Text>
               )}
               {notice ? (
-                <Text className="mt-2 text-[13px] font-semibold text-ink-soft">
+                <Text className="mt-2 text-[15px] font-semibold text-ink-soft">
                   {notice}
                 </Text>
               ) : null}
@@ -342,10 +342,10 @@ export default function PaymentMethods() {
                   />
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-[15px] font-extrabold text-ink">
+                  <Text className="text-[16px] font-extrabold text-ink">
                     {method.label}
                   </Text>
-                  <Text className="mt-0.5 text-[12px] font-medium text-ink-muted">
+                  <Text className="mt-0.5 text-[14px] font-medium text-ink-muted">
                     {method.brand}
                   </Text>
                 </View>

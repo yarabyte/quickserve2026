@@ -18,6 +18,7 @@ import { getErrorMessage } from "@/context/AuthContext";
 import { useCourierPrefs } from "@/context/CourierPrefsContext";
 import { useCourierSession } from "@/context/CourierSessionContext";
 import { ApiError } from "@/lib/api/client";
+import { useMissionBackGuard } from "@/lib/courier/useMissionBackGuard";
 import { stopNavSpeech } from "@/lib/navSpeech";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -51,6 +52,7 @@ export default function CourierDropoff() {
     triggerSos,
     openMaps,
   } = useCourierSession();
+  const { confirmLeaveMission } = useMissionBackGuard(!!mission);
   const [code, setCode] = useState("");
   const [swipeKey, setSwipeKey] = useState(0);
   const [absentLeft, setAbsentLeft] = useState(0);
@@ -109,7 +111,15 @@ export default function CourierDropoff() {
         Alert.alert("Course mise à jour", "L’état a changé. Rouvre la course.");
         return;
       }
-      Alert.alert("Erreur", getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      Alert.alert(
+        "Erreur",
+        /network|internet|timeout|Failed to fetch|Network request failed/i.test(
+          msg
+        )
+          ? "Pas de connexion. Réessaie dès que le réseau revient."
+          : msg
+      );
     }
   };
 
@@ -244,10 +254,7 @@ export default function CourierDropoff() {
           trailKey={mission.id}
           insets={{ top: insets.top + 70, bottom: 80 }}
         />
-        <OverlayBack
-          tone="dark"
-          onPress={() => router.replace("/(courier)/pickup")}
-        />
+        <OverlayBack tone="dark" onPress={confirmLeaveMission} />
         <View
           className="absolute right-5 flex-row items-center gap-2"
           style={{ top: insets.top + 6 }}
@@ -263,7 +270,7 @@ export default function CourierDropoff() {
             className="flex-row items-center gap-1.5 rounded-full bg-night-cardAlt/90 px-3.5 py-2 active:opacity-80"
           >
             <Send size={16} color="#F79256" />
-            <Text className="text-[14px] font-extrabold text-cloud">
+            <Text className="text-[16px] font-extrabold text-cloud">
               Itinéraire
             </Text>
           </Pressable>
@@ -272,17 +279,17 @@ export default function CourierDropoff() {
 
       <View className="-mt-[26px] rounded-t-[28px] bg-night-cardAlt px-[22px] pb-9 pt-5">
         <View className="mb-3.5 self-start rounded-full bg-night-wellBrand px-[11px] py-[5px]">
-          <Text className="text-[12px] font-extrabold tracking-wide text-amber">
+          <Text className="text-[14px] font-extrabold tracking-wide text-amber">
             ÉTAPE 2/2 · LIVRAISON
           </Text>
         </View>
         <View className="flex-row items-center gap-[13px]">
           <View className="h-[52px] w-[52px] items-center justify-center rounded-full bg-brand">
-            <Text className="text-[18px] font-extrabold text-white">CL</Text>
+            <Text className="text-[19px] font-extrabold text-white">CL</Text>
           </View>
           <View className="flex-1">
-            <Text className="text-[17px] font-extrabold text-cloud">Client</Text>
-            <Text className="text-[13px] font-semibold text-cloud-muted">
+            <Text className="text-[18px] font-extrabold text-cloud">Client</Text>
+            <Text className="text-[15px] font-semibold text-cloud-muted">
               {address}
             </Text>
           </View>
@@ -290,7 +297,7 @@ export default function CourierDropoff() {
 
         <View className="my-4 flex-row items-start gap-2.5 rounded-2xl bg-night-card px-[15px] py-3.5">
           <MapPinPointed size={20} color="#F79256" />
-          <Text className="flex-1 text-[14px] font-semibold leading-[1.4] text-cloud-muted">
+          <Text className="flex-1 text-[16px] font-semibold leading-[1.4] text-cloud-muted">
             {atClient
               ? "Demande le code à 4 caractères au client, puis valide-le. Une photo seule ne clôture pas la course."
               : "Approche-toi à moins de 250 m, puis glisse pour signaler ton arrivée — le code est alors envoyé au client."}

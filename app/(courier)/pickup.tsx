@@ -11,6 +11,7 @@ import { getErrorMessage } from "@/context/AuthContext";
 import { useCourierPrefs } from "@/context/CourierPrefsContext";
 import { useCourierSession } from "@/context/CourierSessionContext";
 import { ApiError } from "@/lib/api/client";
+import { useMissionBackGuard } from "@/lib/courier/useMissionBackGuard";
 import { stopNavSpeech } from "@/lib/navSpeech";
 
 export default function CourierPickup() {
@@ -30,6 +31,7 @@ export default function CourierPickup() {
     triggerSos,
     openMaps,
   } = useCourierSession();
+  const { confirmLeaveMission } = useMissionBackGuard(!!mission);
   const [swipeKey, setSwipeKey] = useState(0);
   const [pickupCode, setPickupCode] = useState("");
   const [proofSent, setProofSent] = useState(false);
@@ -157,7 +159,15 @@ export default function CourierPickup() {
         Alert.alert("Course mise à jour", "L’état a changé. Rouvre la course.");
         return;
       }
-      Alert.alert("Erreur", getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      Alert.alert(
+        "Erreur",
+        /network|internet|timeout|Failed to fetch|Network request failed/i.test(
+          msg
+        )
+          ? "Pas de connexion. Réessaie dès que le réseau revient."
+          : msg
+      );
     }
   };
 
@@ -204,10 +214,7 @@ export default function CourierPickup() {
           trailKey={mission.id}
           insets={{ top: insets.top + 70, bottom: 80 }}
         />
-        <OverlayBack
-          tone="dark"
-          onPress={() => router.replace("/(courier)/home")}
-        />
+        <OverlayBack tone="dark" onPress={confirmLeaveMission} />
         <View
           className="absolute right-5 flex-row items-center gap-2"
           style={{ top: insets.top + 6 }}
@@ -223,7 +230,7 @@ export default function CourierPickup() {
             className="flex-row items-center gap-1.5 rounded-full bg-night-cardAlt/90 px-3.5 py-2 active:opacity-80"
           >
             <Send size={16} color="#F79256" />
-            <Text className="text-[14px] font-extrabold text-cloud">
+            <Text className="text-[16px] font-extrabold text-cloud">
               Itinéraire
             </Text>
           </Pressable>
@@ -232,7 +239,7 @@ export default function CourierPickup() {
 
       <View className="-mt-[26px] rounded-t-[28px] bg-night-cardAlt px-[22px] pb-9 pt-5">
         <View className="mb-3.5 self-start rounded-full bg-night-wellBrand px-[11px] py-[5px]">
-          <Text className="text-[12px] font-extrabold tracking-wide text-amber">
+          <Text className="text-[14px] font-extrabold tracking-wide text-amber">
             {arrived
               ? "AU RESTAURANT · RÉCUPÉRATION"
               : "ÉTAPE 1/2 · RÉCUPÉRATION"}
@@ -240,15 +247,15 @@ export default function CourierPickup() {
         </View>
         <View className="flex-row items-center gap-[13px]">
           <View className="h-[52px] w-[52px] items-center justify-center rounded-[14px] bg-brand">
-            <Text className="text-[18px] font-extrabold text-white">
+            <Text className="text-[19px] font-extrabold text-white">
               {(restaurantName[0] || "R").toUpperCase()}
             </Text>
           </View>
           <View className="flex-1">
-            <Text className="text-[17px] font-extrabold text-cloud">
+            <Text className="text-[18px] font-extrabold text-cloud">
               {restaurantName}
             </Text>
-            <Text className="text-[13px] font-semibold text-cloud-muted">
+            <Text className="text-[15px] font-semibold text-cloud-muted">
               {address || "Adresse fournie à l’arrivée"}
             </Text>
           </View>
@@ -256,7 +263,7 @@ export default function CourierPickup() {
 
         <View className="my-4 flex-row items-center gap-2.5 rounded-2xl bg-night-card px-[15px] py-3.5">
           <ClipboardList size={20} color="#A99C89" />
-          <Text className="flex-1 text-[14px] font-semibold text-cloud-muted">
+          <Text className="flex-1 text-[16px] font-semibold text-cloud-muted">
             {routePlan?.next_stop?.kind === "pickup"
               ? `Arrêt ${routePlan.next_stop.sequence} · récupération`
               : "Présente-toi au restaurant, puis glisse une fois la commande en main."}

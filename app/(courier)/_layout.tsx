@@ -26,8 +26,14 @@ function CourierStack() {
         name="offer"
         options={{ presentation: "transparentModal", animation: "fade" }}
       />
-      <Stack.Screen name="pickup" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="dropoff" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen
+        name="pickup"
+        options={{ animation: "slide_from_right", gestureEnabled: false }}
+      />
+      <Stack.Screen
+        name="dropoff"
+        options={{ animation: "slide_from_right", gestureEnabled: false }}
+      />
     </Stack>
   );
 }

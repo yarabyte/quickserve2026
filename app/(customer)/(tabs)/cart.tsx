@@ -47,7 +47,7 @@ export default function Cart() {
           <Text className="text-[22px] font-extrabold tracking-tight text-ink">
             Votre panier
           </Text>
-          <Text className="pb-0.5 text-[13px] font-semibold text-ink-muted">
+          <Text className="pb-0.5 text-[15px] font-semibold text-ink-muted">
             {cart.itemCount} article{cart.itemCount > 1 ? "s" : ""}
           </Text>
         </View>
@@ -76,7 +76,7 @@ export default function Cart() {
             ) : null}
           </View>
           <View className="min-w-0 flex-1">
-            <Text className="text-[16px] font-extrabold tracking-tight text-ink">
+            <Text className="text-[17px] font-extrabold tracking-tight text-ink">
               {cart.restaurantName}
             </Text>
             {restaurantMeta?.deliveryFee != null ? (
@@ -86,7 +86,7 @@ export default function Cart() {
                   color={restaurantMeta.deliveryFee === 0 ? "#17B877" : "#8C8279"}
                 />
                 <Text
-                  className={`text-[12px] font-medium ${
+                  className={`text-[14px] font-medium ${
                     restaurantMeta.deliveryFee === 0
                       ? "text-success"
                       : "text-ink-muted"
@@ -99,7 +99,7 @@ export default function Cart() {
               </View>
             ) : null}
           </View>
-          <Text className="text-[13px] font-bold text-brand">Menu</Text>
+          <Text className="text-[15px] font-bold text-brand">Menu</Text>
         </Pressable>
 
         <View className="mx-[22px] mt-3.5 overflow-hidden rounded-[22px] border border-cream-border bg-white" style={cardShadow}>
@@ -119,20 +119,20 @@ export default function Cart() {
                 <View className="min-w-0 flex-1">
                   <Text
                     numberOfLines={2}
-                    className="text-[15px] font-bold tracking-tight text-ink"
+                    className="text-[16px] font-bold tracking-tight text-ink"
                   >
                     {item.name}
                   </Text>
                   {item.note ? (
-                    <Text className="mt-0.5 text-[13px] font-medium text-ink-muted">
+                    <Text className="mt-0.5 text-[15px] font-medium text-ink-muted">
                       {item.note}
                     </Text>
                   ) : null}
-                  <Text className="mt-1.5 text-[15px] font-extrabold text-ink">
+                  <Text className="mt-1.5 text-[16px] font-extrabold text-ink">
                     {formatPrice(item.price * item.quantity)}
                   </Text>
                   {item.quantity > 1 ? (
-                    <Text className="mt-0.5 text-[12px] font-medium text-ink-faint">
+                    <Text className="mt-0.5 text-[14px] font-medium text-ink-faint">
                       {formatPrice(item.price)} / unité
                     </Text>
                   ) : null}
@@ -155,7 +155,7 @@ export default function Cart() {
             className="mx-3.5 mb-3.5 mt-1 flex-row items-center justify-center gap-2 rounded-2xl bg-brand-tint py-3 active:opacity-80"
           >
             <Plus size={17} color="#C9410F" strokeWidth={2.4} />
-            <Text className="text-[14px] font-bold text-brand-dark">
+            <Text className="text-[16px] font-bold text-brand-dark">
               Ajouter d&apos;autres articles
             </Text>
           </Pressable>
@@ -170,14 +170,14 @@ export default function Cart() {
             <Gift size={20} color="#EE5A24" />
           </View>
           <View className="flex-1">
-            <Text className="text-[14px] font-bold text-ink">Code promo</Text>
-            <Text className="text-[12px] font-medium text-ink-muted">
+            <Text className="text-[16px] font-bold text-ink">Code promo</Text>
+            <Text className="text-[14px] font-medium text-ink-muted">
               {appliedPromo
                 ? `${appliedPromo.code} · ${appliedPromo.label}`
                 : "Ajouter un code de réduction"}
             </Text>
           </View>
-          <Text className="text-[13px] font-bold text-brand">
+          <Text className="text-[15px] font-bold text-brand">
             {appliedPromo ? "Modifier" : "Ajouter"}
           </Text>
         </Pressable>
@@ -188,29 +188,29 @@ export default function Cart() {
         >
           <SectionLabel>RÉCAPITULATIF</SectionLabel>
           <View className="mb-2.5 flex-row justify-between">
-            <Text className="text-[14px] font-medium text-ink-muted">Sous-total</Text>
-            <Text className="text-[14px] font-semibold text-ink">
+            <Text className="text-[16px] font-medium text-ink-muted">Sous-total</Text>
+            <Text className="text-[16px] font-semibold text-ink">
               {formatPrice(cart.subtotal)}
             </Text>
           </View>
-          <Text className="mb-2.5 text-[12px] font-medium text-ink-muted">
+          <Text className="mb-2.5 text-[14px] font-medium text-ink-muted">
             Livraison et frais de service sont calculés au paiement.
           </Text>
           {appliedPromo ? (
             <View className="mb-2.5 flex-row items-center justify-between">
               <Pressable onPress={clearPromo}>
-                <Text className="text-[14px] font-medium text-success">
+                <Text className="text-[16px] font-medium text-success">
                   Promo {appliedPromo.code}
                 </Text>
               </Pressable>
-              <Text className="text-[13px] font-semibold text-success">
+              <Text className="text-[15px] font-semibold text-success">
                 au paiement
               </Text>
             </View>
           ) : null}
           <View className="mb-1 h-px bg-cream-border" />
           <View className="mt-3.5 flex-row items-center justify-between">
-            <Text className="text-[18px] font-extrabold text-ink">Total</Text>
+            <Text className="text-[19px] font-extrabold text-ink">Total</Text>
             <Text className="text-[20px] font-extrabold tracking-tight text-ink">
               {formatPrice(cart.subtotal)}
             </Text>

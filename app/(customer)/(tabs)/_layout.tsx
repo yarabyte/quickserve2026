@@ -8,7 +8,7 @@ function TabLabel({ focused, label }: { focused: boolean; label: string }) {
   return (
     <Text
       numberOfLines={1}
-      className={`text-[11px] ${focused ? "font-bold text-brand" : "font-semibold text-ink-hint"}`}
+      className={`text-[13px] ${focused ? "font-bold text-brand" : "font-semibold text-ink-hint"}`}
     >
       {label}
     </Text>
@@ -60,7 +60,7 @@ export default function TabsLayout() {
               <Bag size={24} color={focused ? "#EE5A24" : "#B0A594"} strokeWidth={1.9} />
               {itemCount > 0 ? (
                 <View className="absolute -right-1.5 -top-1.5 h-4 min-w-[16px] items-center justify-center rounded-full bg-brand px-1">
-                  <Text className="text-[10px] font-bold text-white">{itemCount}</Text>
+                  <Text className="text-[12px] font-bold text-white">{itemCount}</Text>
                 </View>
               ) : null}
             </View>

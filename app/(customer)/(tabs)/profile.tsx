@@ -99,11 +99,11 @@ export default function Profile() {
             <Text className="text-[20px] font-extrabold tracking-tight text-ink">
               {profile.name || "Mon profil"}
             </Text>
-            <Text className="mt-0.5 text-[13px] font-medium text-ink-muted">
+            <Text className="mt-0.5 text-[15px] font-medium text-ink-muted">
               {profile.email || profile.phone || "Complète ton profil"}
             </Text>
             <View className="mt-2 self-start rounded-full bg-brand-tint px-2.5 py-1">
-              <Text className="text-[11px] font-bold text-brand-dark">
+              <Text className="text-[13px] font-bold text-brand-dark">
                 Membre Quick Serve
               </Text>
             </View>
@@ -117,14 +117,14 @@ export default function Profile() {
         contentContainerStyle={{ paddingBottom: 28 }}
       >
         <View className="mx-[22px] mt-5 flex-row items-end justify-between">
-          <Text className="text-[17px] font-extrabold tracking-tight text-ink">
+          <Text className="text-[18px] font-extrabold tracking-tight text-ink">
             Commande récente
           </Text>
           <Pressable
             onPress={() => router.push("/(customer)/orders")}
             className="active:opacity-70"
           >
-            <Text className="pb-0.5 text-[13px] font-bold text-brand">Voir tout</Text>
+            <Text className="pb-0.5 text-[15px] font-bold text-brand">Voir tout</Text>
           </Pressable>
         </View>
 
@@ -133,15 +133,15 @@ export default function Profile() {
           className="mx-[22px] mt-3 rounded-[22px] border border-cream-border bg-white px-4 py-4 active:opacity-90"
           style={cardShadow}
         >
-          <Text className="text-[15px] font-extrabold text-ink">
+          <Text className="text-[16px] font-extrabold text-ink">
             Historique des commandes
           </Text>
-          <Text className="mt-1 text-[13px] font-medium text-ink-muted">
+          <Text className="mt-1 text-[15px] font-medium text-ink-muted">
             Seules tes vraies commandes apparaissent ici.
           </Text>
         </Pressable>
 
-        <Text className="mx-[22px] mb-3 mt-6 text-[17px] font-extrabold tracking-tight text-ink">
+        <Text className="mx-[22px] mb-3 mt-6 text-[18px] font-extrabold tracking-tight text-ink">
           Compte
         </Text>
 
@@ -161,8 +161,8 @@ export default function Profile() {
                 <item.icon size={20} color="#EE5A24" strokeWidth={2} />
               </View>
               <View className="min-w-0 flex-1">
-                <Text className="text-[15px] font-bold text-ink">{item.label}</Text>
-                <Text numberOfLines={1} className="mt-0.5 text-[12px] font-medium text-ink-muted">
+                <Text className="text-[16px] font-bold text-ink">{item.label}</Text>
+                <Text numberOfLines={1} className="mt-0.5 text-[14px] font-medium text-ink-muted">
                   {item.hint}
                 </Text>
               </View>
@@ -171,7 +171,7 @@ export default function Profile() {
           ))}
         </View>
 
-        <Text className="mt-6 text-center text-[12px] font-medium text-ink-faint">
+        <Text className="mt-6 text-center text-[14px] font-medium text-ink-faint">
           {APP_VERSION_LABEL}
         </Text>
       </ScrollView>

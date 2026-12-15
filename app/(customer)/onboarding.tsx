@@ -36,7 +36,7 @@ export default function Onboarding() {
           <View className="h-[38px] w-[38px] items-center justify-center rounded-[11px] bg-brand">
             <Logo size={21} />
           </View>
-          <Text className="text-[19px] font-extrabold tracking-tight text-white">
+          <Text className="text-[20px] font-extrabold tracking-tight text-white">
             {APP_DISPLAY_NAME}
           </Text>
         </View>
@@ -45,14 +45,14 @@ export default function Onboarding() {
 
         <View className="px-7 pb-8">
           <View className="mb-4 self-start rounded-full bg-brand/90 px-3 py-1.5">
-            <Text className="text-[12px] font-bold tracking-wide text-white">
+            <Text className="text-[14px] font-bold tracking-wide text-white">
               LIVRÉ EN 25 MIN
             </Text>
           </View>
           <Text className="mb-3 text-[34px] font-extrabold leading-[1.08] tracking-tight text-white">
             Le meilleur de la street food, livré chaud.
           </Text>
-          <Text className="mb-6 text-[15px] leading-[1.5] text-white/80">
+          <Text className="mb-6 text-[16px] leading-[1.5] text-white/80">
             Des centaines de restos près de chez vous, commandés en quelques
             secondes.
           </Text>

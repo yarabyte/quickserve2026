@@ -34,7 +34,7 @@ export default function CourierOnboarding() {
           <View className="h-[38px] w-[38px] items-center justify-center rounded-[11px] bg-brand">
             <Logo size={21} />
           </View>
-          <Text className="text-[19px] font-extrabold tracking-tight text-white">
+          <Text className="text-[20px] font-extrabold tracking-tight text-white">
             Quick Serve Coursier
           </Text>
         </View>
@@ -43,14 +43,14 @@ export default function CourierOnboarding() {
 
         <View className="px-7 pb-8">
           <View className="mb-4 self-start rounded-full bg-brand/90 px-3 py-1.5">
-            <Text className="text-[12px] font-bold tracking-wide text-white">
+            <Text className="text-[14px] font-bold tracking-wide text-white">
               LIVRE ET GAGNE
             </Text>
           </View>
           <Text className="mb-3 text-[34px] font-extrabold leading-[1.08] tracking-tight text-white">
             Tes courses, ton rythme.
           </Text>
-          <Text className="mb-6 text-[15px] leading-[1.5] text-white/80">
+          <Text className="mb-6 text-[16px] leading-[1.5] text-white/80">
             Passe en ligne, accepte les offres autour de toi et encaisse en XAF.
           </Text>
           <View className="gap-2.5">

@@ -288,19 +288,19 @@ function CourierKycInner() {
           showsVerticalScrollIndicator={false}
         >
           <View className="rounded-[22px] border border-night-border bg-night-card p-4">
-            <Text className="text-[16px] font-extrabold text-cloud">
+            <Text className="text-[17px] font-extrabold text-cloud">
               {profile.name || "Dossier livreur"}
             </Text>
-            <Text className="mt-0.5 text-[13px] font-medium text-cloud-muted">
+            <Text className="mt-0.5 text-[15px] font-medium text-cloud-muted">
               {profile.email || profile.phone || "Compte coursier"}
             </Text>
-            <Text className="mt-2 text-[13px] font-medium leading-5 text-cloud-muted">
+            <Text className="mt-2 text-[15px] font-medium leading-5 text-cloud-muted">
               Les documents sont optionnels. S’il y en a, attends le scan
               antivirus avant d’envoyer — il n’y a pas de notification serveur.
             </Text>
             {statusLabel ? (
               <View className="mt-3 self-start rounded-full bg-brand/20 px-3 py-1">
-                <Text className="text-[12px] font-bold text-brand">
+                <Text className="text-[14px] font-bold text-brand">
                   {statusLabel}
                 </Text>
               </View>
@@ -329,16 +329,16 @@ function CourierKycInner() {
                   )}
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-[15px] font-extrabold text-cloud">
+                  <Text className="text-[16px] font-extrabold text-cloud">
                     {doc.label}
                   </Text>
-                  <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+                  <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                     {doc.ref
                       ? "Document envoyé — tu peux le remplacer"
                       : doc.hint}
                   </Text>
                 </View>
-                <Text className="text-[13px] font-bold text-brand">
+                <Text className="text-[15px] font-bold text-brand">
                   {doc.ref ? "Remplacer" : "Ajouter"}
                 </Text>
               </View>
@@ -346,17 +346,17 @@ function CourierKycInner() {
           ))}
 
           {message ? (
-            <Text className="text-[13px] font-semibold text-cloud-muted">
+            <Text className="text-[15px] font-semibold text-cloud-muted">
               {message}
             </Text>
           ) : null}
 
           {waitingAv || cooldownLeft > 0 ? (
             <View className="rounded-[16px] bg-amber/15 px-3.5 py-3">
-              <Text className="text-[13px] font-extrabold text-cloud">
+              <Text className="text-[15px] font-extrabold text-cloud">
                 Vérification du fichier
               </Text>
-              <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+              <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                 {cooldownLeft > 0
                   ? `Scan antivirus… tu pourras soumettre dans ${cooldownLeft} s.`
                   : "Scan terminé. Tu peux envoyer le dossier."}

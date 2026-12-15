@@ -219,13 +219,13 @@ export default function EditProfile() {
               </View>
               <Text
                 onPress={pickPhoto}
-                className="mt-3 text-[13px] font-semibold text-brand"
+                className="mt-3 text-[15px] font-semibold text-brand"
               >
                 Changer la photo
               </Text>
               <Text
                 onPress={() => void pickKyc()}
-                className="mt-2 text-[13px] font-semibold text-ink-muted"
+                className="mt-2 text-[15px] font-semibold text-ink-muted"
               >
                 Envoyer un document d’identité
               </Text>
@@ -309,19 +309,19 @@ export default function EditProfile() {
                   <Lock size={20} color="#EE5A24" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[15px] font-bold text-ink">
+                  <Text className="text-[16px] font-bold text-ink">
                     Mot de passe
                   </Text>
-                  <Text className="mt-0.5 text-[12px] font-medium text-ink-muted">
+                  <Text className="mt-0.5 text-[14px] font-medium text-ink-muted">
                     Modifier ton mot de passe
                   </Text>
                 </View>
-                <Text className="text-[13px] font-bold text-brand">Modifier</Text>
+                <Text className="text-[15px] font-bold text-brand">Modifier</Text>
               </View>
             </Pressable>
 
             {error ? (
-              <Text className="mx-[22px] mt-4 text-[13px] font-semibold text-red-500">
+              <Text className="mx-[22px] mt-4 text-[15px] font-semibold text-red-500">
                 {error}
               </Text>
             ) : null}
@@ -357,7 +357,7 @@ export default function EditProfile() {
             <Text className="text-center text-[20px] font-extrabold tracking-tight text-ink">
               Profil mis à jour
             </Text>
-            <Text className="mt-2 text-center text-[14px] font-medium leading-5 text-ink-muted">
+            <Text className="mt-2 text-center text-[16px] font-medium leading-5 text-ink-muted">
               Tes informations ont bien été enregistrées.
             </Text>
             <View className="mt-5 w-full">

@@ -111,12 +111,12 @@ const styles = StyleSheet.create({
   status: {
     flexShrink: 1,
     color: "#F5EFE6",
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "700",
   },
   eta: {
     color: "#F79256",
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "800",
   },
 });

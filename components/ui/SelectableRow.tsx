@@ -32,7 +32,7 @@ export function SelectableRow({
       {left}
       <View className="min-w-0 flex-1">
         <Text
-          className={`text-[15px] ${
+          className={`text-[16px] ${
             selected ? "font-bold" : "font-semibold"
           } ${night ? "text-cloud" : "text-ink"}`}
         >
@@ -40,7 +40,7 @@ export function SelectableRow({
         </Text>
         {subtitle ? (
           <Text
-            className={`mt-0.5 text-[12px] font-medium ${
+            className={`mt-0.5 text-[14px] font-medium ${
               night ? "text-cloud-muted" : "text-ink-muted"
             }`}
           >

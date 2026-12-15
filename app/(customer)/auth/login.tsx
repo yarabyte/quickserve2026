@@ -108,7 +108,7 @@ export default function Login() {
               <View className="h-[32px] w-[32px] items-center justify-center rounded-[9px] bg-brand">
                 <Logo size={18} />
               </View>
-              <Text className="text-[16px] font-extrabold tracking-tight text-white">
+              <Text className="text-[17px] font-extrabold tracking-tight text-white">
                 {APP_DISPLAY_NAME}
               </Text>
             </View>
@@ -119,7 +119,7 @@ export default function Login() {
             <Text className="mb-1.5 px-2 text-[34px] font-extrabold leading-[1.08] tracking-tight text-white">
               Bon retour !
             </Text>
-            <Text className="mb-5 px-2 text-[15px] leading-[1.4] text-white/75">
+            <Text className="mb-5 px-2 text-[16px] leading-[1.4] text-white/75">
               Connecte-toi avec ton e-mail ou ton téléphone.
             </Text>
 
@@ -165,7 +165,7 @@ export default function Login() {
                 </View>
 
                 {lockedSec > 0 ? (
-                  <Text className="mt-2 text-[13px] font-semibold text-brand">
+                  <Text className="mt-2 text-[15px] font-semibold text-brand">
                     Compte verrouillé · réessaie dans {formatCountdown(lockedSec)}
                   </Text>
                 ) : null}
@@ -174,7 +174,7 @@ export default function Login() {
                   onPress={() =>
                     router.push(authRoutes().forgotPassword as never)
                   }
-                  className="mb-5 mt-3 text-right text-[13px] font-bold text-brand"
+                  className="mb-5 mt-3 text-right text-[15px] font-bold text-brand"
                 >
                   Mot de passe oublié ?
                 </Text>
@@ -188,7 +188,7 @@ export default function Login() {
 
                 <Text
                   onPress={() => router.replace(authRoutes().signup as never)}
-                  className="mt-5 text-center text-[14px] text-ink-muted"
+                  className="mt-5 text-center text-[16px] text-ink-muted"
                 >
                   Pas encore de compte ?{" "}
                   <Text className="font-bold text-ink">Créer un compte</Text>

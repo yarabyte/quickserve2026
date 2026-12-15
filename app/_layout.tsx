@@ -1,4 +1,5 @@
 import "@/global.css";
+import "@/lib/courier/backgroundLocation";
 import { useFonts } from "expo-font";
 import {
   PlusJakartaSans_400Regular,

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Quick Serve",
+    "name": "Quick Serve Main",
     "slug": "quickserve",
     "scheme": "quickserve",
     "version": "1.0.0",
@@ -9,18 +9,19 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.quickserve.app",
+      "bundleIdentifier": "com.hrskills.quickserve",
       "config": {
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
         "NSSupportsLiveActivities": true,
         "NSSupportsLiveActivitiesFrequentUpdates": true,
-        "NSLocationWhenInUseUsageDescription": "Quick Serve utilise ta position pour trouver les restaurants près de toi."
+        "NSLocationWhenInUseUsageDescription": "Quick Serve utilise ta position pour trouver les restaurants près de toi.",
+        "NSMotionUsageDescription": "Quick Serve utilise les capteurs de mouvement pour améliorer la précision de ta position pendant la livraison."
       }
     },
     "android": {
-      "package": "com.quickserve.app",
+      "package": "com.hrskills.quickserve",
       "adaptiveIcon": {
         "backgroundColor": "#EE5A24",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -72,7 +73,7 @@
           "locationWhenInUsePermission": "Quick Serve utilise ta position pour trouver les restaurants près de toi.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
-          "motionUsagePermission": false
+          "motionUsagePermission": "Quick Serve utilise les capteurs de mouvement pour améliorer la précision de ta position pendant la livraison."
         }
       ],
       "expo-notifications",

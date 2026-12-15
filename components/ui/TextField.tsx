@@ -20,7 +20,7 @@ export function TextField({
   return (
     <View className={containerClassName}>
       {label ? (
-        <Text className="mb-1.5 text-[13px] font-bold text-ink">{label}</Text>
+        <Text className="mb-1.5 text-[15px] font-bold text-ink">{label}</Text>
       ) : null}
       <View
         className={`h-14 flex-row items-center gap-2.5 rounded-2xl border-[1.5px] bg-white px-4 ${
@@ -31,7 +31,7 @@ export function TextField({
         <TextInput
           placeholderTextColor="#A79C8D"
           secureTextEntry={hidden}
-          className="flex-1 text-[15px] font-semibold text-ink"
+          className="flex-1 text-[16px] font-semibold text-ink"
           {...inputProps}
         />
         {secureTextEntry ? (
@@ -40,7 +40,7 @@ export function TextField({
           </Pressable>
         ) : null}
       </View>
-      {error ? <Text className="mt-1.5 text-[12px] font-semibold text-red-500">{error}</Text> : null}
+      {error ? <Text className="mt-1.5 text-[14px] font-semibold text-red-500">{error}</Text> : null}
     </View>
   );
 }

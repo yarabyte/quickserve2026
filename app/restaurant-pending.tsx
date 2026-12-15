@@ -591,7 +591,7 @@ function RestaurantConsole() {
     return (
       <View className="flex-1 items-center justify-center bg-cream-bg">
         <ActivityIndicator color="#EE5A24" size="large" />
-        <Text className="mt-3 text-[14px] font-semibold text-ink-muted">
+        <Text className="mt-3 text-[16px] font-semibold text-ink-muted">
           Chargement du profil restaurant…
         </Text>
       </View>
@@ -605,7 +605,7 @@ function RestaurantConsole() {
           <Text className="mb-2 text-center text-[22px] font-extrabold text-ink">
             Restaurant introuvable
           </Text>
-          <Text className="mb-6 text-center text-[14px] text-ink-muted">
+          <Text className="mb-6 text-center text-[16px] text-ink-muted">
             Le JWT ne contient pas d’identifiant restaurant (`sub` REST-…).
             Reconnecte-toi ou contacte le support.
           </Text>
@@ -632,7 +632,7 @@ function RestaurantConsole() {
                   Console restaurant
                 </Text>
                 <Text
-                  className="mt-0.5 text-[13px] font-semibold text-ink-soft"
+                  className="mt-0.5 text-[15px] font-semibold text-ink-soft"
                   numberOfLines={1}
                 >
                   {profile?.name ?? "Nouvel établissement"}
@@ -687,7 +687,7 @@ function RestaurantConsole() {
                   }`}
                 >
                   <Text
-                    className={`text-[12px] font-bold ${
+                    className={`text-[14px] font-bold ${
                       selected ? "text-white" : "text-ink-soft"
                     }`}
                   >
@@ -710,14 +710,14 @@ function RestaurantConsole() {
           >
             {error ? (
               <View className="rounded-[16px] border border-red-200 bg-red-50 px-4 py-3">
-                <Text className="text-[13px] font-semibold leading-5 text-red-600">
+                <Text className="text-[15px] font-semibold leading-5 text-red-600">
                   {error}
                 </Text>
               </View>
             ) : null}
             {notice ? (
               <View className="rounded-[16px] border border-success/25 bg-success/10 px-4 py-3">
-                <Text className="text-[13px] font-semibold leading-5 text-success">
+                <Text className="text-[15px] font-semibold leading-5 text-success">
                   {notice}
                 </Text>
               </View>
@@ -731,10 +731,10 @@ function RestaurantConsole() {
                 />
               ) : (
                 <View className="rounded-[22px] border border-cream-border bg-white p-5">
-                  <Text className="text-[15px] font-extrabold text-ink">
+                  <Text className="text-[16px] font-extrabold text-ink">
                     Compte restaurant introuvable
                   </Text>
-                  <Text className="mt-1 text-[13px] font-medium text-ink-soft">
+                  <Text className="mt-1 text-[15px] font-medium text-ink-soft">
                     Reconnecte-toi avec le rôle restaurant pour valider les
                     commandes.
                   </Text>
@@ -780,7 +780,7 @@ function RestaurantConsole() {
                           }
                         />
                       </View>
-                      <Text className="text-[12px] font-medium leading-4 text-ink-soft">
+                      <Text className="text-[14px] font-medium leading-4 text-ink-soft">
                         {kycStatus === "validated"
                           ? "Pour changer un plat, une photo, les horaires ou l’adresse, ouvre l’onglet correspondant — le dossier validé n’est pas renvoyé."
                           : "La revue est en cours. Menu, horaires et adresse restent éditables tout de suite."}
@@ -803,7 +803,7 @@ function RestaurantConsole() {
                           onPress={() => setKycEditorOpen(true)}
                         />
                       ) : (
-                        <Text className="text-center text-[12px] font-medium leading-4 text-ink-muted">
+                        <Text className="text-center text-[14px] font-medium leading-4 text-ink-muted">
                           Un changement d’identité légale (raison sociale,
                           registre) passe par le support — pas par un nouvel
                           envoi ici.
@@ -852,7 +852,7 @@ function RestaurantConsole() {
                   />
 
                   <View>
-                    <Text className="mb-1.5 text-[13px] font-bold text-ink">
+                    <Text className="mb-1.5 text-[15px] font-bold text-ink">
                       Justificatif *
                     </Text>
                     <Pressable
@@ -880,14 +880,14 @@ function RestaurantConsole() {
                         )}
                       </View>
                       <View className="min-w-0 flex-1">
-                        <Text className="text-[15px] font-extrabold text-ink">
+                        <Text className="text-[16px] font-extrabold text-ink">
                           {docUploading
                             ? "Envoi en cours…"
                             : docRef
                               ? "Document ajouté"
                               : "Ajouter un document"}
                         </Text>
-                        <Text className="mt-0.5 text-[12px] font-medium leading-4 text-ink-soft">
+                        <Text className="mt-0.5 text-[14px] font-medium leading-4 text-ink-soft">
                           {docRef
                             ? scanning
                               ? "Vérification antivirus en cours"
@@ -895,16 +895,16 @@ function RestaurantConsole() {
                             : "Registre de commerce, patente ou pièce équivalente"}
                         </Text>
                       </View>
-                      <Text className="text-[13px] font-bold text-brand">
+                      <Text className="text-[15px] font-bold text-brand">
                         {docRef ? "Remplacer" : "Choisir"}
                       </Text>
                     </Pressable>
                     {scanning ? (
                       <View className="mt-3 rounded-[14px] bg-amber/15 px-3.5 py-3">
-                        <Text className="text-[13px] font-extrabold text-ink">
+                        <Text className="text-[15px] font-extrabold text-ink">
                           Vérification du fichier
                         </Text>
-                        <Text className="mt-0.5 text-[12px] font-medium leading-4 text-ink-soft">
+                        <Text className="mt-0.5 text-[14px] font-medium leading-4 text-ink-soft">
                           Scan antivirus en cours. La soumission s’activera dans{" "}
                           {cooldownLeft} s.
                         </Text>
@@ -923,14 +923,14 @@ function RestaurantConsole() {
                         </View>
                       </View>
                     ) : docRef ? (
-                      <Text className="mt-2.5 text-[12px] font-semibold text-success">
+                      <Text className="mt-2.5 text-[14px] font-semibold text-success">
                         Document prêt — tu peux envoyer le dossier.
                       </Text>
                     ) : null}
                   </View>
 
                   {!kycFormReady && !scanning ? (
-                    <Text className="text-center text-[12px] font-medium leading-4 text-ink-muted">
+                    <Text className="text-center text-[14px] font-medium leading-4 text-ink-muted">
                       Raison sociale, immatriculation et justificatif sont requis.
                     </Text>
                   ) : null}
@@ -983,7 +983,7 @@ function RestaurantConsole() {
                   />
                   <View className="flex-row items-start gap-2.5 rounded-[16px] bg-cream-bg px-3.5 py-3">
                     <MapPin size={18} color="#EE5A24" />
-                    <Text className="flex-1 text-[12px] font-medium leading-4 text-ink-soft">
+                    <Text className="flex-1 text-[14px] font-medium leading-4 text-ink-soft">
                       {lat.toFixed(5)}, {lng.toFixed(5)}
                       {zone && !zone.covered
                         ? " — cette zone n’est peut-être pas encore couverte."
@@ -1020,15 +1020,15 @@ function RestaurantConsole() {
               >
                 <View className="gap-3">
                   <View className="rounded-[16px] bg-cream-bg px-3.5 py-3">
-                    <Text className="text-[14px] font-extrabold text-ink">
+                    <Text className="text-[16px] font-extrabold text-ink">
                       Tous les jours · 08:00 – 22:00
                     </Text>
-                    <Text className="mt-1 text-[12px] font-medium leading-4 text-ink-soft">
+                    <Text className="mt-1 text-[14px] font-medium leading-4 text-ink-soft">
                       7 jours sur 7, pour que le restaurant accepte les commandes.
                     </Text>
                   </View>
                   {hoursSaved ? (
-                    <Text className="text-[12px] font-semibold text-success">
+                    <Text className="text-[14px] font-semibold text-success">
                       Horaires déjà enregistrés sur cette session.
                     </Text>
                   ) : null}
@@ -1071,23 +1071,23 @@ function RestaurantConsole() {
                               />
                             ) : (
                               <View className="h-[52px] w-[52px] items-center justify-center rounded-[12px] bg-white">
-                                <Text className="text-[11px] font-bold text-ink-faint">
+                                <Text className="text-[13px] font-bold text-ink-faint">
                                   Photo
                                 </Text>
                               </View>
                             )}
                             <View className="min-w-0 flex-1">
-                              <Text className="text-[14px] font-extrabold text-ink">
+                              <Text className="text-[16px] font-extrabold text-ink">
                                 {item.name}
                               </Text>
-                              <Text className="mt-0.5 text-[12px] font-medium text-ink-soft">
+                              <Text className="mt-0.5 text-[14px] font-medium text-ink-soft">
                                 {item.price.toLocaleString("fr-FR")} FCFA
                                 {item.available === false
                                   ? " · indisponible"
                                   : ""}
                               </Text>
                             </View>
-                            <Text className="text-[12px] font-bold text-brand">
+                            <Text className="text-[14px] font-bold text-brand">
                               Modifier
                             </Text>
                           </Pressable>
@@ -1095,12 +1095,12 @@ function RestaurantConsole() {
                       })}
                     </View>
                   ) : (
-                    <Text className="text-[13px] font-medium leading-5 text-ink-soft">
+                    <Text className="text-[15px] font-medium leading-5 text-ink-soft">
                       Aucun plat pour l’instant. Ajoute-en un — il restera privé
                       tant que le restaurant n’est pas visible.
                     </Text>
                   )}
-                  <Text className="text-[13px] font-extrabold text-ink">
+                  <Text className="text-[15px] font-extrabold text-ink">
                     {editingItemId ? "Modifier le plat" : "Nouveau plat"}
                   </Text>
                   <TextField
@@ -1178,7 +1178,7 @@ function RestaurantConsole() {
               hitSlop={8}
               className="items-center py-3.5 active:opacity-60"
             >
-              <Text className="text-[14px] font-semibold text-ink-muted">
+              <Text className="text-[16px] font-semibold text-ink-muted">
                 Se déconnecter
               </Text>
             </Pressable>
@@ -1231,8 +1231,8 @@ function ActivationBanner({
 
   return (
     <View className="mx-[22px] mb-3 rounded-[18px] border border-amber/35 bg-amber/12 px-4 py-3.5">
-      <Text className="text-[14px] font-extrabold text-ink">{title}</Text>
-      <Text className="mt-1 text-[12px] font-medium leading-4 text-ink-soft">
+      <Text className="text-[16px] font-extrabold text-ink">{title}</Text>
+      <Text className="mt-1 text-[14px] font-medium leading-4 text-ink-soft">
         {body}
       </Text>
       <View className="mt-3 flex-row flex-wrap gap-2">
@@ -1273,7 +1273,7 @@ function BannerAction({
       disabled={disabled}
       className="rounded-full bg-white px-3 py-1.5 active:opacity-70"
     >
-      <Text className="text-[12px] font-bold text-brand-dark">{label}</Text>
+      <Text className="text-[14px] font-bold text-brand-dark">{label}</Text>
     </Pressable>
   );
 }
@@ -1281,10 +1281,10 @@ function BannerAction({
 function KycReadonlyRow({ label, value }: { label: string; value: string }) {
   return (
     <View>
-      <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">
+      <Text className="text-[13px] font-bold uppercase tracking-wide text-ink-faint">
         {label}
       </Text>
-      <Text className="mt-0.5 text-[14px] font-extrabold text-ink">{value}</Text>
+      <Text className="mt-0.5 text-[16px] font-extrabold text-ink">{value}</Text>
     </View>
   );
 }
@@ -1310,7 +1310,7 @@ function StatusChip({
   }[tone];
   return (
     <View className={`rounded-full border px-2.5 py-1 ${surface}`}>
-      <Text className={`text-[11px] font-bold ${text}`}>{label}</Text>
+      <Text className={`text-[13px] font-bold ${text}`}>{label}</Text>
     </View>
   );
 }
@@ -1330,11 +1330,11 @@ function StepCard({
     <View className="rounded-[22px] border border-cream-border bg-white p-5">
       <View className="mb-5 flex-row items-start gap-3">
         <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-brand">
-          <Text className="text-[13px] font-extrabold text-white">{step}</Text>
+          <Text className="text-[15px] font-extrabold text-white">{step}</Text>
         </View>
         <View className="min-w-0 flex-1">
-          <Text className="text-[17px] font-extrabold text-ink">{title}</Text>
-          <Text className="mt-1 text-[13px] font-medium leading-5 text-ink-soft">
+          <Text className="text-[18px] font-extrabold text-ink">{title}</Text>
+          <Text className="mt-1 text-[15px] font-medium leading-5 text-ink-soft">
             {subtitle}
           </Text>
         </View>

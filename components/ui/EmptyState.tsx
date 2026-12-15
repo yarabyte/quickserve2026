@@ -40,7 +40,7 @@ export function EmptyState({
         {title}
       </Text>
       <Text
-        className={`mb-6 text-center text-[14px] leading-[1.45] ${
+        className={`mb-6 text-center text-[16px] leading-[1.45] ${
           night ? "text-cloud-muted" : "text-ink-muted"
         }`}
       >

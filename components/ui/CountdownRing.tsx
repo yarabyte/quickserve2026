@@ -62,7 +62,7 @@ export function CountdownRing({
         />
       </Svg>
       <View className="absolute inset-0 items-center justify-center">
-        <Text className="text-[19px] font-extrabold text-cloud">{remaining}s</Text>
+        <Text className="text-[20px] font-extrabold text-cloud">{remaining}s</Text>
       </View>
     </View>
   );

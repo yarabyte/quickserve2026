@@ -136,7 +136,7 @@ export default function VerifyOtp() {
               <View className="h-[32px] w-[32px] items-center justify-center rounded-[9px] bg-brand">
                 <Logo size={18} />
               </View>
-              <Text className="text-[16px] font-extrabold tracking-tight text-white">
+              <Text className="text-[17px] font-extrabold tracking-tight text-white">
                 {APP_DISPLAY_NAME}
               </Text>
             </View>
@@ -147,7 +147,7 @@ export default function VerifyOtp() {
             <Text className="mb-1.5 px-2 text-[34px] font-extrabold leading-[1.08] tracking-tight text-white">
               Vérifie ton compte
             </Text>
-            <Text className="mb-5 px-2 text-[15px] leading-[1.4] text-white/75">
+            <Text className="mb-5 px-2 text-[16px] leading-[1.4] text-white/75">
               Entre le code à 6 chiffres reçu par {channelLabel}.
             </Text>
 
@@ -166,13 +166,13 @@ export default function VerifyOtp() {
               />
 
               {pendingSignup?.supportCode ? (
-                <Text className="mt-2 text-[13px] font-bold text-ink">
+                <Text className="mt-2 text-[15px] font-bold text-ink">
                   Ton code support : {pendingSignup.supportCode}
                 </Text>
               ) : null}
 
               {debugHint ? (
-                <Text className="mt-2 text-[12px] font-semibold text-ink-faint">
+                <Text className="mt-2 text-[14px] font-semibold text-ink-faint">
                   QA · code debug : {debugHint}
                 </Text>
               ) : null}
@@ -183,7 +183,7 @@ export default function VerifyOtp() {
 
               <Text
                 onPress={resend}
-                className={`mt-5 text-center text-[14px] font-bold ${
+                className={`mt-5 text-center text-[16px] font-bold ${
                   cooldown > 0 ? "text-ink-faint" : "text-brand"
                 }`}
               >

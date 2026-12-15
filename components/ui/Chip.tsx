@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     marginRight: 0,
   },
   label: {
-    fontSize: 13,
+    fontSize: 15,
     includeFontPadding: false,
   },
   inkSelected: {

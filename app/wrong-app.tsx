@@ -33,7 +33,7 @@ export default function WrongApp() {
           Mauvais espace
         </Text>
         <Text
-          className={`mb-8 text-center text-[14px] font-medium leading-5 ${
+          className={`mb-8 text-center text-[16px] font-medium leading-5 ${
             isCourierApp ? "text-cloud-muted" : "text-ink-muted"
           }`}
         >

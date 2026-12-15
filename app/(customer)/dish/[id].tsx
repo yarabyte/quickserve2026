@@ -102,7 +102,7 @@ export default function DishScreen() {
   if (!dish) {
     return (
       <View className="flex-1 items-center justify-center bg-cream-bg px-8">
-        <Text className="mb-4 text-center text-[18px] font-extrabold text-ink">
+        <Text className="mb-4 text-center text-[19px] font-extrabold text-ink">
           Plat introuvable
         </Text>
         <Button label="Retour" onPress={() => router.back()} />
@@ -141,18 +141,18 @@ export default function DishScreen() {
         <Text className="text-[26px] font-extrabold tracking-tight text-ink">
           {dish.name}
         </Text>
-        <Text className="mt-2 text-[15px] font-extrabold text-brand">
+        <Text className="mt-2 text-[16px] font-extrabold text-brand">
           {formatPrice(dish.price)}
         </Text>
         {dish.description ? (
-          <Text className="mt-3 text-[14px] leading-5 text-ink-muted">
+          <Text className="mt-3 text-[16px] leading-5 text-ink-muted">
             {dish.description}
           </Text>
         ) : null}
 
         {optionGroups.map((group) => (
           <View key={group.id} className="mt-6 gap-2">
-            <Text className="text-[14px] font-extrabold text-ink">
+            <Text className="text-[16px] font-extrabold text-ink">
               {group.label}
               {group.required ? " *" : ""}
             </Text>
@@ -209,7 +209,7 @@ export default function DishScreen() {
             }}
             className="mb-3 self-start rounded-full bg-cream-bg px-3 py-1.5"
           >
-            <Text className="text-[13px] font-bold text-ink">
+            <Text className="text-[15px] font-bold text-ink">
               {liked ? "Aimé" : "J’aime"}
               {typeof dish?.likeCount === "number" ? ` · ${dish.likeCount}` : ""}
             </Text>

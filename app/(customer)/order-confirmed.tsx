@@ -40,7 +40,7 @@ export default function OrderConfirmed() {
   if (!lastOrder) {
     return (
       <SafeAreaView className="flex-1 items-center justify-center bg-cream-bg px-8">
-        <Text className="mb-4 text-center text-[17px] font-bold text-ink">
+        <Text className="mb-4 text-center text-[18px] font-bold text-ink">
           Aucune commande à afficher
         </Text>
         <Button
@@ -95,21 +95,21 @@ export default function OrderConfirmed() {
                 ? "Paiement non abouti"
                 : "Commande confirmée"}
           </Text>
-          <Text className="mt-1.5 text-center text-[14px] font-medium text-ink-muted">
+          <Text className="mt-1.5 text-center text-[16px] font-medium text-ink-muted">
             {lastOrder.orderNumber} · {lastOrder.restaurantName}
           </Text>
-          <Text className="mt-1 text-center text-[13px] font-semibold text-brand">
+          <Text className="mt-1 text-center text-[15px] font-semibold text-brand">
             {orderStatusLabel(lastOrder.status)}
           </Text>
           {pending ? (
-            <Text className="mt-3 text-center text-[13px] font-medium text-ink-muted">
+            <Text className="mt-3 text-center text-[15px] font-medium text-ink-muted">
               {lastOrder.redirectUrl
                 ? "Termine le paiement dans la page ouverte. Cette page se met à jour toute seule."
                 : "Valide le paiement sur ton téléphone. Cette page se met à jour dès confirmation."}
             </Text>
           ) : null}
           {failed ? (
-            <Text className="mt-3 text-center text-[13px] font-medium text-ink-muted">
+            <Text className="mt-3 text-center text-[15px] font-medium text-ink-muted">
               Réessaie avec un autre moyen de paiement, par exemple les espèces.
             </Text>
           ) : null}
@@ -125,13 +125,13 @@ export default function OrderConfirmed() {
                 <Clock size={22} color="#EE5A24" />
               </View>
               <View className="min-w-0 flex-1">
-                <Text className="text-[12px] font-bold tracking-wide text-ink-muted">
+                <Text className="text-[14px] font-bold tracking-wide text-ink-muted">
                   LIVRAISON ESTIMÉE
                 </Text>
                 <Text className="mt-0.5 text-[22px] font-extrabold tracking-tight text-ink">
                   {lastOrder.etaMin}–{lastOrder.etaMax} min
                 </Text>
-                <Text className="mt-0.5 text-[13px] font-semibold text-brand">
+                <Text className="mt-0.5 text-[15px] font-semibold text-brand">
                   Arrivée vers {arrival}
                 </Text>
               </View>
@@ -143,14 +143,14 @@ export default function OrderConfirmed() {
                 <MapPin size={18} color="#EE5A24" />
               </View>
               <View className="min-w-0 flex-1">
-                <Text className="text-[12px] font-bold tracking-wide text-ink-muted">
+                <Text className="text-[14px] font-bold tracking-wide text-ink-muted">
                   ADRESSE
                 </Text>
-                <Text className="mt-0.5 text-[15px] font-bold text-ink">
+                <Text className="mt-0.5 text-[16px] font-bold text-ink">
                   {lastOrder.address}
                 </Text>
                 {lastOrder.addressDetail ? (
-                  <Text className="mt-0.5 text-[13px] font-medium text-ink-muted">
+                  <Text className="mt-0.5 text-[15px] font-medium text-ink-muted">
                     {lastOrder.addressDetail}
                   </Text>
                 ) : null}
@@ -161,7 +161,7 @@ export default function OrderConfirmed() {
 
         {lastOrder.items.length > 0 ? (
           <>
-            <Text className="mb-3 text-[12px] font-extrabold tracking-[1px] text-ink-muted">
+            <Text className="mb-3 text-[14px] font-extrabold tracking-[1px] text-ink-muted">
               RÉCAPITULATIF
             </Text>
             <View
@@ -183,19 +183,19 @@ export default function OrderConfirmed() {
                     />
                   </View>
                   <View className="min-w-0 flex-1">
-                    <Text className="text-[15px] font-bold text-ink" numberOfLines={1}>
+                    <Text className="text-[16px] font-bold text-ink" numberOfLines={1}>
                       {item.quantity}× {item.name}
                     </Text>
                     {item.note ? (
                       <Text
-                        className="mt-0.5 text-[12px] font-medium text-ink-muted"
+                        className="mt-0.5 text-[14px] font-medium text-ink-muted"
                         numberOfLines={1}
                       >
                         {item.note}
                       </Text>
                     ) : null}
                   </View>
-                  <Text className="text-[14px] font-bold text-ink">
+                  <Text className="text-[16px] font-bold text-ink">
                     {formatPrice(item.price * item.quantity)}
                   </Text>
                 </View>
@@ -209,50 +209,50 @@ export default function OrderConfirmed() {
           className="rounded-[22px] border border-cream-border bg-white px-4 py-4"
         >
           <View className="mb-2 flex-row justify-between">
-            <Text className="text-[14px] font-medium text-ink-muted">Sous-total</Text>
-            <Text className="text-[14px] font-semibold text-ink">
+            <Text className="text-[16px] font-medium text-ink-muted">Sous-total</Text>
+            <Text className="text-[16px] font-semibold text-ink">
               {formatPrice(lastOrder.subtotal)}
             </Text>
           </View>
           <View className="mb-2 flex-row justify-between">
-            <Text className="text-[14px] font-medium text-ink-muted">Livraison</Text>
-            <Text className="text-[14px] font-semibold text-ink">
+            <Text className="text-[16px] font-medium text-ink-muted">Livraison</Text>
+            <Text className="text-[16px] font-semibold text-ink">
               {lastOrder.deliveryFee === 0
                 ? "Gratuit"
                 : formatPrice(lastOrder.deliveryFee)}
             </Text>
           </View>
           <View className="mb-2 flex-row justify-between">
-            <Text className="text-[14px] font-medium text-ink-muted">Frais de service</Text>
-            <Text className="text-[14px] font-semibold text-ink">
+            <Text className="text-[16px] font-medium text-ink-muted">Frais de service</Text>
+            <Text className="text-[16px] font-semibold text-ink">
               {formatPrice(lastOrder.serviceFee)}
             </Text>
           </View>
           {lastOrder.discount > 0 ? (
             <View className="mb-2 flex-row justify-between">
-              <Text className="text-[14px] font-medium text-success">Réduction</Text>
-              <Text className="text-[14px] font-semibold text-success">
+              <Text className="text-[16px] font-medium text-success">Réduction</Text>
+              <Text className="text-[16px] font-semibold text-success">
                 −{formatPrice(lastOrder.discount)}
               </Text>
             </View>
           ) : null}
           {lastOrder.tip > 0 ? (
             <View className="mb-2 flex-row justify-between">
-              <Text className="text-[14px] font-medium text-ink-muted">Pourboire</Text>
-              <Text className="text-[14px] font-semibold text-ink">
+              <Text className="text-[16px] font-medium text-ink-muted">Pourboire</Text>
+              <Text className="text-[16px] font-semibold text-ink">
                 {formatPrice(lastOrder.tip)}
               </Text>
             </View>
           ) : null}
           <View className="mt-2 flex-row justify-between border-t border-cream-border pt-3">
-            <Text className="text-[17px] font-extrabold text-ink">
+            <Text className="text-[18px] font-extrabold text-ink">
               {paid ? "Total payé" : "Total"}
             </Text>
-            <Text className="text-[17px] font-extrabold text-ink">
+            <Text className="text-[18px] font-extrabold text-ink">
               {formatPrice(lastOrder.total)}
             </Text>
           </View>
-          <Text className="mt-2 text-[12px] font-medium text-ink-faint">
+          <Text className="mt-2 text-[14px] font-medium text-ink-faint">
             {lastOrder.paymentLabel} · {lastOrder.deliveryLabel}
           </Text>
         </View>

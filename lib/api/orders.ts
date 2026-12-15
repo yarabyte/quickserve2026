@@ -123,8 +123,10 @@ export type OrderListItem = {
   payment_method: PaymentMethodKind;
   rated: boolean;
   created_at: string;
+  delivered_at?: string;
   delivery_mode?: DeliveryMode;
   express_surcharge?: number;
+  route_version?: number;
 };
 
 export type OrdersPage = {

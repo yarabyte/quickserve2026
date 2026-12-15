@@ -58,15 +58,15 @@ export default function Help() {
                     className="flex-row items-center gap-3 px-4 py-3.5 active:bg-cream-card"
                   >
                     <HelpCircle size={18} color="#EE5A24" />
-                    <Text className="flex-1 text-[14px] font-bold text-ink">
+                    <Text className="flex-1 text-[16px] font-bold text-ink">
                       {item.question}
                     </Text>
-                    <Text className="text-[16px] font-bold text-ink-muted">
+                    <Text className="text-[17px] font-bold text-ink-muted">
                       {open ? "−" : "+"}
                     </Text>
                   </Pressable>
                   {open ? (
-                    <Text className="px-4 pb-3.5 text-[13px] leading-[1.45] font-medium text-ink-muted">
+                    <Text className="px-4 pb-3.5 text-[15px] leading-[1.45] font-medium text-ink-muted">
                       {item.answer}
                     </Text>
                   ) : null}
@@ -75,7 +75,7 @@ export default function Help() {
             })}
           </View>
 
-          <Text className="text-[13px] font-medium leading-5 text-ink-muted">
+          <Text className="text-[15px] font-medium leading-5 text-ink-muted">
             Le code de livraison et le suivi restent dans la commande. Il n’y a pas de ticket d’aide dans l’application.
           </Text>
         </ScrollView>

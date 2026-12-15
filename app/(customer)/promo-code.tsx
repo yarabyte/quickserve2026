@@ -38,7 +38,7 @@ export default function PromoCode() {
           Code promo
         </Text>
         <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Text className="text-[15px] font-bold text-brand">Fermer</Text>
+          <Text className="text-[16px] font-bold text-brand">Fermer</Text>
         </Pressable>
       </View>
 
@@ -50,7 +50,7 @@ export default function PromoCode() {
           <View className="mb-3 h-14 w-14 items-center justify-center rounded-full bg-brand-tint">
             <Gift size={26} />
           </View>
-          <Text className="text-center text-[15px] font-medium text-ink-muted">
+          <Text className="text-center text-[16px] font-medium text-ink-muted">
             Le code est validé au moment du devis. S’il est invalide ou
             épuisé, il sera retiré automatiquement.
           </Text>
@@ -71,15 +71,15 @@ export default function PromoCode() {
         />
 
         {error ? (
-          <Text className="mt-3 text-[13px] font-semibold text-red-500">{error}</Text>
+          <Text className="mt-3 text-[15px] font-semibold text-red-500">{error}</Text>
         ) : null}
         {success ? (
-          <Text className="mt-3 text-[13px] font-semibold text-success">{success}</Text>
+          <Text className="mt-3 text-[15px] font-semibold text-success">{success}</Text>
         ) : null}
 
         {appliedPromo ? (
           <Pressable onPress={clearPromo} className="mt-4">
-            <Text className="text-center text-[13px] font-bold text-ink-muted">
+            <Text className="text-center text-[15px] font-bold text-ink-muted">
               Retirer le code {appliedPromo.code}
             </Text>
           </Pressable>

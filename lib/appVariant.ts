@@ -10,7 +10,7 @@ export const isConsumerApp = APP_VARIANT === "consumer";
 
 export const APP_DISPLAY_NAME = isCourierApp
   ? "Quick Serve Coursier"
-  : "Quick Serve";
+  : "Quick Serve Main";
 
 export const PRIVACY_POLICY_URL = "https://quickserve.food/confidentialite.html";
 

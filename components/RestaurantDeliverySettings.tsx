@@ -139,8 +139,8 @@ export function RestaurantDeliverySettings({
 
   return (
     <View className="rounded-[22px] border border-cream-border bg-white p-5">
-      <Text className="text-[17px] font-extrabold text-ink">Livraison</Text>
-      <Text className="mt-1 text-[13px] font-medium leading-5 text-ink-soft">
+      <Text className="text-[18px] font-extrabold text-ink">Livraison</Text>
+      <Text className="mt-1 text-[15px] font-medium leading-5 text-ink-soft">
         Qui cherche le livreur, et si les prochaines commandes peuvent se payer
         en espèces.
       </Text>
@@ -157,7 +157,7 @@ export function RestaurantDeliverySettings({
             }`}
           >
             <Text
-              className={`text-[12px] font-bold ${
+              className={`text-[14px] font-bold ${
                 fleet === item.id ? "text-white" : "text-ink"
               }`}
             >
@@ -171,11 +171,11 @@ export function RestaurantDeliverySettings({
         onPress={() => void saveCash(!acceptsCash)}
         className="mt-3 self-start rounded-full border border-cream-border bg-cream-bg px-3 py-1.5"
       >
-        <Text className="text-[12px] font-bold text-ink">
+        <Text className="text-[14px] font-bold text-ink">
           Espèces {acceptsCash ? "acceptées" : "refusées"}
         </Text>
       </Pressable>
-      <Text className="mt-4 text-[12px] font-bold uppercase tracking-wide text-ink-muted">
+      <Text className="mt-4 text-[14px] font-bold uppercase tracking-wide text-ink-muted">
         Mes livreurs
       </Text>
       <View className="mt-2 flex-row items-center gap-2">
@@ -185,7 +185,7 @@ export function RestaurantDeliverySettings({
           autoCapitalize="characters"
           placeholder="USR-…"
           placeholderTextColor="#A79C8D"
-          className="h-11 flex-1 rounded-xl border border-cream-border bg-cream-bg px-3 text-[14px] font-bold text-ink"
+          className="h-11 flex-1 rounded-xl border border-cream-border bg-cream-bg px-3 text-[16px] font-bold text-ink"
         />
         <Button label="Lier" onPress={() => void link()} disabled={busy} size="md" />
       </View>
@@ -198,20 +198,20 @@ export function RestaurantDeliverySettings({
             onPress={() => void showPerformance(courier.id)}
             className="min-w-0 flex-1"
           >
-            <Text className="text-[14px] font-bold text-ink">
+            <Text className="text-[16px] font-bold text-ink">
               {courier.display_name || courier.id}
             </Text>
-            <Text className="text-[12px] font-medium text-ink-muted">
+            <Text className="text-[14px] font-medium text-ink-muted">
               {courier.vehicle || "véhicule"} · {courier.status || "—"}
             </Text>
           </Pressable>
           <Pressable onPress={() => void unlink(courier.id)} disabled={busy}>
-            <Text className="text-[12px] font-bold text-brand">Retirer</Text>
+            <Text className="text-[14px] font-bold text-brand">Retirer</Text>
           </Pressable>
         </View>
       ))}
       {notice ? (
-        <Text className="mt-3 text-[12px] font-semibold leading-5 text-ink-soft">
+        <Text className="mt-3 text-[14px] font-semibold leading-5 text-ink-soft">
           {notice}
         </Text>
       ) : null}

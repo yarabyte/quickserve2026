@@ -41,10 +41,10 @@ export default function Addresses() {
             }}
             placeholder="Rechercher un lieu (2 lettres min.)"
             placeholderTextColor="#A79C8D"
-            className="h-12 rounded-2xl border border-cream-border bg-white px-4 text-[15px] font-medium text-ink"
+            className="h-12 rounded-2xl border border-cream-border bg-white px-4 text-[16px] font-medium text-ink"
           />
           {query.trim().length >= 2 ? (
-            <Text className="text-[11px] font-medium text-ink-faint">
+            <Text className="text-[13px] font-medium text-ink-faint">
               © OpenStreetMap contributors (ODbL)
             </Text>
           ) : null}
@@ -58,7 +58,7 @@ export default function Addresses() {
               }}
               className="rounded-2xl border border-cream-border bg-white px-4 py-3"
             >
-              <Text className="text-[14px] font-semibold text-ink">{hit.label}</Text>
+              <Text className="text-[16px] font-semibold text-ink">{hit.label}</Text>
             </Pressable>
           ))}
           {!hasAddress ? (
@@ -69,10 +69,10 @@ export default function Addresses() {
               <View className="mb-3 h-12 w-12 items-center justify-center rounded-[14px] bg-brand-tint">
                 <MapPin size={22} color="#EE5A24" />
               </View>
-              <Text className="text-center text-[16px] font-extrabold text-ink">
+              <Text className="text-center text-[17px] font-extrabold text-ink">
                 Aucune adresse renseignée
               </Text>
-              <Text className="mt-1.5 text-center text-[13px] font-medium text-ink-muted">
+              <Text className="mt-1.5 text-center text-[15px] font-medium text-ink-muted">
                 Ajoute ton adresse de livraison dans ton profil.
               </Text>
               <View className="mt-5 w-full">
@@ -112,10 +112,10 @@ export default function Addresses() {
                     />
                   </View>
                   <View className="min-w-0 flex-1">
-                    <Text className="text-[15px] font-extrabold text-ink">
+                    <Text className="text-[16px] font-extrabold text-ink">
                       {addr.label}
                     </Text>
-                    <Text className="mt-0.5 text-[13px] font-medium text-ink-muted">
+                    <Text className="mt-0.5 text-[15px] font-medium text-ink-muted">
                       {line}
                       {detail ? ` · ${detail}` : ""}
                     </Text>
@@ -136,7 +136,7 @@ export default function Addresses() {
               className="mt-1 flex-row items-center justify-center gap-2 rounded-[18px] border border-cream-border bg-white py-3.5 active:opacity-80"
             >
               <Pencil size={16} color="#EE5A24" />
-              <Text className="text-[14px] font-bold text-brand">
+              <Text className="text-[16px] font-bold text-brand">
                 Modifier l’adresse
               </Text>
             </Pressable>

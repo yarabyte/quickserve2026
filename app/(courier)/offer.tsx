@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Alert, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Clock } from "@/components/icons";
@@ -18,14 +18,28 @@ import { stopNavSpeech } from "@/lib/navSpeech";
 
 export default function CourierOffer() {
   const { speakNav } = useCourierPrefs();
-  const { incomingOffer, acceptOffer, refuseOffer, dismissOffer, actionBusy } =
-    useCourierSession();
+  const {
+    incomingOffer,
+    mission,
+    acceptOffer,
+    refuseOffer,
+    dismissOffer,
+    actionBusy,
+  } = useCourierSession();
+  const acceptingRef = useRef(false);
+  const spokenOfferId = useRef<string | null>(null);
 
   useEffect(() => {
+    // After accept, context navigates to pickup while clearing/keeping offer —
+    // never bounce back to home mid-accept.
     if (!incomingOffer) {
+      if (acceptingRef.current || mission) return;
       router.replace("/(courier)/home");
       return;
     }
+    if (mission) return;
+    if (spokenOfferId.current === incomingOffer.id) return;
+    spokenOfferId.current = incomingOffer.id;
     const fare =
       incomingOffer.fare != null ? formatPrice(incomingOffer.fare) : "";
     speakNav(
@@ -34,9 +48,9 @@ export default function CourierOffer() {
     return () => {
       stopNavSpeech();
     };
-  }, [incomingOffer, speakNav]);
+  }, [incomingOffer, mission, speakNav]);
 
-  if (!incomingOffer) return null;
+  if (!incomingOffer || mission) return null;
 
   const seconds = incomingOffer.expiresAt
     ? Math.max(secondsUntil(incomingOffer.expiresAt), 1)
@@ -50,18 +64,27 @@ export default function CourierOffer() {
   };
 
   const accept = async () => {
+    if (actionBusy || acceptingRef.current) return;
+    acceptingRef.current = true;
     try {
       stopNavSpeech();
       await acceptOffer();
     } catch (err) {
+      acceptingRef.current = false;
       if (err instanceof ApiError) {
-        if (
-          err.problem.code === "offer_taken" ||
-          err.problem.code === "offer_expired"
-        ) {
+        if (err.problem.code === "offer_taken") {
           dismissOffer();
           Alert.alert(
-            "Offre indisponible",
+            "Course prise",
+            err.problem.userMessage || "Cette course vient d’être prise."
+          );
+          router.replace("/(courier)/home");
+          return;
+        }
+        if (err.problem.code === "offer_expired") {
+          dismissOffer();
+          Alert.alert(
+            "Offre expirée",
             err.problem.userMessage || "Cette course n’est plus disponible."
           );
           router.replace("/(courier)/home");
@@ -77,8 +100,24 @@ export default function CourierOffer() {
           router.replace("/(courier)/home");
           return;
         }
+        if (err.problem.code === "invalid_decision") {
+          Alert.alert(
+            "Réessaie",
+            err.problem.userMessage ||
+              "Impossible d’enregistrer ta décision. Réessaie."
+          );
+          return;
+        }
       }
-      Alert.alert("Erreur", getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      Alert.alert(
+        "Erreur",
+        /network|internet|timeout|Failed to fetch|Network request failed/i.test(
+          msg
+        )
+          ? "Pas de connexion. Vérifie ton réseau puis réessaie d’accepter."
+          : msg
+      );
     }
   };
 
@@ -108,7 +147,7 @@ export default function CourierOffer() {
         >
           <View className="mb-[18px] flex-row items-center justify-between">
             <View className="min-w-0 flex-1 pr-3">
-              <Text className="text-[13px] font-extrabold tracking-wide text-amber">
+              <Text className="text-[15px] font-extrabold tracking-wide text-amber">
                 NOUVELLE COMMANDE
               </Text>
               <Text className="mt-1 text-[34px] font-extrabold tracking-tight text-cloud">
@@ -116,7 +155,7 @@ export default function CourierOffer() {
                   ? formatPrice(incomingOffer.fare)
                   : "—"}
               </Text>
-              <Text className="mt-0.5 text-[13px] font-semibold text-cloud-muted">
+              <Text className="mt-0.5 text-[15px] font-semibold text-cloud-muted">
                 Réponds avant expiration de la vague
               </Text>
             </View>
@@ -131,10 +170,10 @@ export default function CourierOffer() {
                 <View className="h-[11px] w-[11px] rounded-[3px] bg-cloud" />
               </View>
               <View className="flex-1">
-                <Text className="text-[15px] font-extrabold text-cloud">
+                <Text className="text-[16px] font-extrabold text-cloud">
                   {incomingOffer.pickupName || "Restaurant"}
                 </Text>
-                <Text className="mb-3.5 text-[13px] font-semibold text-cloud-muted">
+                <Text className="mb-3.5 text-[15px] font-semibold text-cloud-muted">
                   Récupération
                   {incomingOffer.pickupDistanceM != null
                     ? ` · ${formatDistanceM(incomingOffer.pickupDistanceM)}`
@@ -143,10 +182,10 @@ export default function CourierOffer() {
                     ? ` · ${incomingOffer.pickupAddress}`
                     : ""}
                 </Text>
-                <Text className="text-[15px] font-extrabold text-cloud">
+                <Text className="text-[16px] font-extrabold text-cloud">
                   {incomingOffer.dropoffAddress || "Adresse client"}
                 </Text>
-                <Text className="text-[13px] font-semibold text-cloud-muted">
+                <Text className="text-[15px] font-semibold text-cloud-muted">
                   Livraison
                   {incomingOffer.dropoffDistanceM != null
                     ? ` · ${formatDistanceM(incomingOffer.dropoffDistanceM)}`
@@ -157,7 +196,7 @@ export default function CourierOffer() {
             {incomingOffer.etaMinutes != null || totalDistance != null ? (
               <View className="mt-3.5 flex-row items-center gap-2 border-t border-night-border pt-3">
                 <Clock size={16} color="#A99C89" />
-                <Text className="text-[13px] font-bold text-cloud-muted">
+                <Text className="text-[15px] font-bold text-cloud-muted">
                   {incomingOffer.etaMinutes != null
                     ? `≈ ${incomingOffer.etaMinutes} min`
                     : ""}

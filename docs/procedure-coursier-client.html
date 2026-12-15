@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Quick Serve Coursier — Procédure livreur</title>
+    <style>
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf") format("truetype");
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf") format("truetype");
+        font-weight: 500;
+      }
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.ttf") format("truetype");
+        font-weight: 600;
+      }
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf") format("truetype");
+        font-weight: 700;
+      }
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf") format("truetype");
+        font-weight: 800;
+      }
+
+      :root {
+        --brand: #ee5a24;
+        --brand-dark: #c9410f;
+        --brand-tint: #fce9e1;
+        --cream: #f2ebe1;
+        --cream-card: #fbf6ef;
+        --ink: #211c18;
+        --ink-soft: #4a423b;
+        --ink-muted: #8c8279;
+        --white: #ffffff;
+        --black: #0e0c0b;
+        --success: #17b877;
+        --amber: #e39b2b;
+        --line: #e4d8c8;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Plus Jakarta Sans", sans-serif;
+        font-weight: 500;
+        color: var(--ink);
+        background: var(--white);
+        font-size: 10.4pt;
+        line-height: 1.48;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      @page {
+        size: A4;
+        margin: 16mm 15mm 18mm 15mm;
+      }
+      @page :first {
+        margin: 0;
+      }
+
+      .cover {
+        min-height: 297mm;
+        background: var(--black);
+        color: var(--white);
+        padding: 22mm 18mm 18mm;
+        display: flex;
+        flex-direction: column;
+        page-break-after: always;
+        position: relative;
+        overflow: hidden;
+        z-index: 3;
+      }
+      .cover:before {
+        content: "";
+        position: absolute;
+        right: -40mm;
+        top: -30mm;
+        width: 140mm;
+        height: 140mm;
+        border-radius: 50%;
+        background: rgba(238, 90, 36, 0.22);
+      }
+      .cover:after {
+        content: "";
+        position: absolute;
+        left: -30mm;
+        bottom: -40mm;
+        width: 120mm;
+        height: 120mm;
+        border-radius: 50%;
+        background: rgba(238, 90, 36, 0.12);
+      }
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        position: relative;
+        z-index: 1;
+      }
+      .logo {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: var(--brand);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .logo svg { width: 20px; height: 20px; color: white; }
+      .brand-name {
+        font-weight: 800;
+        font-size: 16pt;
+        letter-spacing: -0.03em;
+      }
+      .cover-kicker {
+        margin-top: 42mm;
+        display: inline-block;
+        align-self: flex-start;
+        width: auto;
+        background: var(--brand);
+        color: white;
+        font-weight: 700;
+        font-size: 9pt;
+        letter-spacing: 0.08em;
+        padding: 6px 12px;
+        border-radius: 999px;
+        position: relative;
+        z-index: 1;
+      }
+      .cover h1 {
+        margin: 14px 0 12px;
+        font-size: 32pt;
+        line-height: 1.08;
+        letter-spacing: -0.04em;
+        font-weight: 800;
+        max-width: 150mm;
+        position: relative;
+        z-index: 1;
+      }
+      .cover-lead {
+        color: rgba(255,255,255,0.78);
+        font-size: 12pt;
+        line-height: 1.45;
+        max-width: 145mm;
+        position: relative;
+        z-index: 1;
+      }
+      .cover-meta {
+        margin-top: auto;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        position: relative;
+        z-index: 1;
+      }
+      .cover-meta div {
+        background: rgba(255,255,255,0.06);
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 14px;
+        padding: 12px 14px;
+      }
+      .cover-meta span {
+        display: block;
+        color: rgba(255,255,255,0.55);
+        font-size: 8pt;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      .cover-meta strong {
+        font-size: 10.5pt;
+        font-weight: 700;
+      }
+
+      h2 {
+        font-size: 16pt;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        margin: 0 0 8px;
+        page-break-after: avoid;
+      }
+      h3 {
+        font-size: 11.5pt;
+        font-weight: 800;
+        margin: 14px 0 6px;
+        page-break-after: avoid;
+      }
+      p { margin: 0 0 8px; }
+      .lead { color: var(--ink-soft); margin-bottom: 12px; }
+
+      .toc {
+        page-break-after: always;
+      }
+      .toc ol {
+        list-style: none;
+        margin: 12px 0 0;
+        padding: 0;
+      }
+      .toc li {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid var(--line);
+        padding: 8px 0;
+        font-weight: 600;
+      }
+      .toc .num {
+        color: var(--brand);
+        font-weight: 800;
+        width: 28px;
+        flex: none;
+      }
+      .toc .label { flex: 1; }
+
+      .section { page-break-inside: auto; margin-bottom: 16px; }
+      .section-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 4px 0 10px;
+        page-break-after: avoid;
+      }
+      .badge {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--brand);
+        color: white;
+        font-weight: 800;
+        font-size: 10pt;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 8px 0 12px;
+        page-break-inside: auto;
+        font-size: 9.6pt;
+      }
+      tr, .callout, .section-head { page-break-inside: avoid; }
+      th, td {
+        border: 1px solid var(--line);
+        padding: 7px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--cream);
+        font-weight: 800;
+        font-size: 8.4pt;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      td { background: white; }
+
+      ol.steps, ul.plain {
+        margin: 0 0 10px;
+        padding-left: 18px;
+      }
+      ol.steps li, ul.plain li { margin: 0 0 5px; }
+
+      .callout {
+        background: var(--cream-card);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--brand);
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin: 8px 0 12px;
+        page-break-inside: avoid;
+      }
+      .callout strong { display: block; margin-bottom: 3px; }
+      .ok {
+        background: #edf9f3;
+        border-color: #c9ebd9;
+        border-left-color: var(--success);
+      }
+      .warn {
+        background: #fff6e8;
+        border-color: #f0ddb8;
+        border-left-color: var(--amber);
+      }
+
+      .flow {
+        background: var(--cream-card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 14px;
+        font-weight: 600;
+        line-height: 1.55;
+        page-break-inside: avoid;
+        white-space: pre-wrap;
+      }
+
+      .check {
+        list-style: none;
+        margin: 8px 0 12px;
+        padding: 0;
+      }
+      .check li {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        margin: 0 0 6px;
+        page-break-inside: avoid;
+      }
+      .box {
+        width: 13px;
+        height: 13px;
+        border: 1.5px solid var(--ink);
+        border-radius: 3px;
+        flex: none;
+        margin-top: 2px;
+      }
+
+      .footer-note {
+        margin-top: 10px;
+        color: var(--ink-muted);
+        font-size: 8.6pt;
+      }
+      a { color: var(--brand-dark); text-decoration: none; font-weight: 700; }
+
+      .keep { page-break-inside: avoid; }
+      .break { page-break-before: always; }
+    </style>
+  </head>
+  <body>
+    <section class="cover">
+      <div class="brand-row">
+        <div class="logo">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M11.15 3.25a7.75 7.75 0 1 1 0 15.5 7.75 7.75 0 0 1 0-15.5Z" stroke="currentColor" stroke-width="3.1"/>
+            <path d="m15.85 15.85 3.75 3.75" stroke="currentColor" stroke-width="3.1" stroke-linecap="round"/>
+            <path d="M12.25 7.1 9.05 11.7h2.55l-.55 4.4 3.7-5.1h-2.5z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-name">Quick Serve Coursier</div>
+      </div>
+
+      <div class="cover-kicker">PROCÉDURE OPÉRATIONNELLE</div>
+      <h1>Devenir livreur client de la plateforme</h1>
+      <p class="cover-lead">
+        Parcours complet pour un coursier : création du compte, KYC, passage
+        en ligne, offre, retrait au restaurant, livraison, espèces et remises.
+      </p>
+
+      <div class="cover-meta">
+        <div>
+          <span>Application</span>
+          <strong>Quick Serve Coursier · com.hrskills.quickservecourier</strong>
+        </div>
+        <div>
+          <span>Public</span>
+          <strong>Livreur, coursier, candidat à l’activité</strong>
+        </div>
+        <div>
+          <span>Support</span>
+          <strong>contact@quickserve.food</strong>
+        </div>
+        <div>
+          <span>Version</span>
+          <strong>1.0 · 12 décembre 2026</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="toc">
+      <h2>Sommaire</h2>
+      <p class="lead">
+        Un compte livreur s’ouvre uniquement dans l’app Quick Serve Coursier.
+        Après inscription, le compte arrive sur l’accueil coursier. Les courses
+        et le passage en ligne restent fermés tant que le dossier KYC n’est pas
+        validé.
+      </p>
+      <ol>
+        <li><span class="num">00</span><span class="label">Avant de commencer</span></li>
+        <li><span class="num">01</span><span class="label">Créer le compte livreur</span></li>
+        <li><span class="num">02</span><span class="label">Vérifier le compte</span></li>
+        <li><span class="num">03</span><span class="label">Constituer et envoyer le KYC</span></li>
+        <li><span class="num">04</span><span class="label">Passer en ligne</span></li>
+        <li><span class="num">05</span><span class="label">Accepter une offre</span></li>
+        <li><span class="num">06</span><span class="label">Récupérer au restaurant</span></li>
+        <li><span class="num">07</span><span class="label">Livrer au client</span></li>
+        <li><span class="num">08</span><span class="label">Client absent, SOS, pause</span></li>
+        <li><span class="num">09</span><span class="label">Gains et remises espèces</span></li>
+        <li><span class="num">10</span><span class="label">Connexion, mot de passe, compte</span></li>
+        <li><span class="num">11</span><span class="label">Checklist de mise en service</span></li>
+        <li><span class="num">12</span><span class="label">Parcours en une page</span></li>
+        <li><span class="num">13</span><span class="label">Messages fréquents et contacts</span></li>
+      </ol>
+      <div class="callout">
+        <strong>Documents liés</strong>
+        Site : <a href="https://quickserve.food">quickserve.food</a><br />
+        Confidentialité : <a href="https://quickserve.food/confidentialite.html">quickserve.food/confidentialite.html</a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">0</div><h2>Avant de commencer</h2></div>
+
+      <h3>Matériel et accès</h3>
+      <ul class="plain">
+        <li>Téléphone avec l’app <strong>Quick Serve Coursier</strong>. L’app Quick Serve (client / restaurant) refuse un compte livreur.</li>
+        <li>Connexion internet stable et batterie suffisante pour le shift.</li>
+        <li>Localisation autorisée, y compris en arrière-plan, pour recevoir des courses.</li>
+        <li>Notifications autorisées pour les offres.</li>
+        <li>Accès à la galerie photo (KYC) et à l’appareil photo (preuve de livraison).</li>
+        <li>E-mail ou numéro joignable pour le code à 6 chiffres.</li>
+      </ul>
+
+      <h3>Pièces à préparer</h3>
+      <table>
+        <thead>
+          <tr><th>Pièce</th><th>Statut</th><th>Usage</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Pièce d’identité (recto ou page photo)</td><td>Recommandée</td><td>Dossier KYC — JPEG, PNG, WebP ou PDF</td></tr>
+          <tr><td>Permis / justificatif véhicule</td><td>Optionnel</td><td>Complément du dossier</td></tr>
+          <tr><td>Véhicule choisi à l’inscription</td><td>Obligatoire</td><td>Vélo, à pied, scooter, moto ou voiture</td></tr>
+        </tbody>
+      </table>
+      <p>Les documents KYC sont optionnels côté serveur : un dossier vide peut être soumis. En production, le shift reste fermé tant que le KYC n’est pas validé. Envoyer une pièce d’identité lisible accélère la revue.</p>
+
+      <h3>Règles de compte</h3>
+      <ol class="steps">
+        <li>Un identifiant (e-mail ou téléphone) sert à un seul rôle. Un compte client ou restaurant ne peut pas devenir livreur avec le même identifiant.</li>
+        <li>Le rôle Livreur est le seul rôle de cette app. Il reste attaché au compte.</li>
+        <li>Le véhicule est fixé à l’inscription. Pour en changer, contacter le support.</li>
+        <li>Mot de passe : 12 à 128 caractères. Nom affiché : 2 à 120 caractères.</li>
+        <li>Le livreur doit se trouver dans une zone couverte pour passer en ligne (ex. Yaoundé).</li>
+      </ol>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">1</div><h2>Créer le compte livreur</h2></div>
+      <ol class="steps">
+        <li>Ouvrir <strong>Quick Serve Coursier</strong>.</li>
+        <li>Appuyer sur <strong>Créer un compte livreur</strong>.</li>
+        <li>L’écran affiche <strong>Compte livreur</strong> — Inscription Quick Serve Coursier.</li>
+        <li>Choisir le véhicule : Vélo, À pied, Scooter, Moto ou Voiture.</li>
+        <li>Choisir le canal E-mail ou Téléphone (format local Cameroun <em>6XX XX XX XX</em> ou international <em>+237 6XX XX XX XX</em>).</li>
+        <li>Saisir le nom complet (2 à 120 caractères).</li>
+        <li>Saisir un mot de passe d’au moins 12 caractères.</li>
+        <li>Cocher l’acceptation des conditions d’utilisation et de la politique de confidentialité.</li>
+        <li>Appuyer sur <strong>Continuer</strong>.</li>
+      </ol>
+      <div class="callout ok">
+        <strong>Résultat attendu</strong>
+        L’écran Vérifie ton compte s’ouvre. Un code à 6 chiffres part par e-mail ou SMS.
+      </div>
+      <div class="callout warn">
+        <strong>Si l’identifiant a déjà un compte</strong>
+        Se connecter avec cet identifiant, ou créer le compte livreur avec un autre e-mail ou numéro.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">2</div><h2>Vérifier le compte</h2></div>
+      <ol class="steps">
+        <li>Saisir le code à 6 chiffres reçu.</li>
+        <li>Appuyer sur <strong>Valider</strong>.</li>
+        <li>Si le code n’arrive pas : attendre 30 secondes, puis <strong>Renvoyer le code</strong>.</li>
+        <li>En cas de trop de tentatives, l’envoi peut être bloqué environ 15 minutes. Attendre le compte à rebours.</li>
+      </ol>
+      <div class="callout ok">
+        <strong>Résultat attendu</strong>
+        Ouverture de l’accueil coursier. Un bandeau invite en général à compléter le KYC avant de passer en ligne.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">3</div><h2>Constituer et envoyer le KYC</h2></div>
+      <p class="lead">Le dossier se trouve dans Profil → Vérification KYC, ou via le bandeau d’accueil. Le serveur refuse le shift tant qu’un admin n’a pas validé le KYC. C’est le seul signal officiel pour reprendre « En ligne ».</p>
+      <ol class="steps">
+        <li>Ouvrir <strong>Vérification KYC</strong>.</li>
+        <li>Appuyer sur <strong>Ajouter</strong> pour la pièce d’identité. Autoriser les photos si demandé.</li>
+        <li>Choisir une photo nette, complète et lisible. Formats acceptés : JPEG, PNG, WebP ou PDF. Taille max environ 15 Mo.</li>
+        <li>Ajouter le permis / justificatif si disponible.</li>
+        <li>Attendre la fin du scan antivirus (environ 8 secondes). Il n’y a pas de notification serveur à la fin du scan.</li>
+        <li>Appuyer sur <strong>Soumettre le dossier</strong>.</li>
+        <li>Si aucune pièce n’est jointe, utiliser <strong>Soumettre sans document</strong>.</li>
+      </ol>
+      <div class="callout ok">
+        <strong>Résultat attendu</strong>
+        Message « Dossier envoyé ». Statut : Dossier envoyé / en revue. Retenter En ligne une fois le dossier validé.
+      </div>
+      <h3>Si le dossier est refusé</h3>
+      <ol class="steps">
+        <li>Rouvrir Vérification KYC.</li>
+        <li>Remplacer les pièces si besoin.</li>
+        <li>Appuyer sur <strong>Resoumettre le dossier</strong>.</li>
+      </ol>
+      <h3>Si le dossier est validé</h3>
+      <p>Le statut passe à Validé. Le passage en ligne devient possible dans une zone couverte.</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">4</div><h2>Passer en ligne</h2></div>
+      <ol class="steps">
+        <li>Sur l’accueil, vérifier la zone affichée (nom de zone ou ville).</li>
+        <li>Autoriser la localisation au premier plan, puis en arrière-plan. Une notification « Position active pour recevoir des courses » peut s’afficher.</li>
+        <li>Autoriser les notifications d’offres.</li>
+        <li>Appuyer sur le bouton de shift pour passer <strong>En ligne</strong>.</li>
+      </ol>
+      <table>
+        <thead>
+          <tr><th>Message</th><th>Signification</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Zone inconnue</td><td>La zone n’a pas encore été résolue</td><td>Attendre, vérifier le GPS, réessayer</td></tr>
+          <tr><td>Hors zone</td><td>Position hors couverture</td><td>Se rapprocher d’une zone Quick Serve</td></tr>
+          <tr><td>KYC requis</td><td>Dossier absent, en revue ou non validé</td><td>Ouvrir KYC, attendre la validation</td></tr>
+          <tr><td>Compte coursier introuvable</td><td>Mauvais rôle ou profil absent</td><td>Se reconnecter avec le compte livreur</td></tr>
+        </tbody>
+      </table>
+      <p>Une fois en ligne, le chrono de shift s’affiche. Pour terminer, repasser hors ligne. Une course en cours se reprend depuis le bandeau <strong>Course en cours</strong>.</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">5</div><h2>Accepter une offre</h2></div>
+      <ol class="steps">
+        <li>Rester en ligne, hors pause.</li>
+        <li>À l’arrivée d’une offre, l’écran affiche le restaurant, le gain et un compte à rebours (environ 20 secondes si le serveur n’envoie pas d’échéance).</li>
+        <li>Accepter avant la fin du compte à rebours, ou refuser.</li>
+      </ol>
+      <div class="callout warn">
+        <strong>Offre indisponible</strong>
+        Course prise, offre expirée ou livreur en pause : l’offre disparaît et l’accueil se rouvre. Une course refusée ou expirée n’est plus à toi.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">6</div><h2>Récupérer au restaurant</h2></div>
+      <ol class="steps">
+        <li>Suivre la carte jusqu’au restaurant. Le bouton cartes ouvre la navigation externe.</li>
+        <li>À l’arrivée, glisser pour confirmer l’arrivée au restaurant.</li>
+        <li>Demander le <strong>code de retrait à 4 caractères</strong> affiché par le restaurant.</li>
+        <li>Saisir le code, puis glisser pour confirmer le retrait.</li>
+        <li>Si la tournée a plusieurs retraits, répéter pour le restaurant suivant. Sinon, l’app passe à la livraison.</li>
+      </ol>
+      <div class="callout">
+        <strong>Code de retrait</strong>
+        Le code fait 4 caractères (lettres et chiffres). Sans code valide, le swipe de retrait est bloqué.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">7</div><h2>Livrer au client</h2></div>
+      <ol class="steps">
+        <li>Suivre la carte jusqu’à l’adresse client.</li>
+        <li>S’approcher à moins de <strong>250 m</strong> du point de dépose.</li>
+        <li>Glisser pour signaler l’arrivée. Le code de livraison est alors envoyé au client.</li>
+        <li>Demander au client le code à 4 caractères affiché dans son app.</li>
+        <li>Saisir le code et appuyer sur <strong>Valider le code et terminer</strong>.</li>
+        <li>Si le code n’est pas disponible, utiliser <strong>Preuve photo à la place du code</strong> et photographier la remise.</li>
+      </ol>
+      <div class="callout ok">
+        <strong>Résultat attendu</strong>
+        Course terminée. L’écran Gains s’ouvre. Les gains correspondent aux frais de livraison plus le pourboire.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">8</div><h2>Client absent, SOS, pause</h2></div>
+      <h3>Client absent</h3>
+      <ol class="steps">
+        <li>Signaler d’abord l’arrivée chez le client (moins de 250 m).</li>
+        <li>Appuyer sur <strong>Client absent</strong> et démarrer le minuteur de 8 minutes.</li>
+        <li>À la fin du délai, déclarer l’échec. L’accueil se rouvre.</li>
+      </ol>
+      <h3>SOS</h3>
+      <p>Sur les écrans de course, le bouton SOS prévient l’équipe opérationnelle. Rester en sécurité après l’envoi.</p>
+      <h3>Pause et repos</h3>
+      <ul class="plain">
+        <li>En ligne, une pause volontaire de 10, 20 ou 30 min peut être prise. Aucune pénalité. En course, elle commence à la fin de la course.</li>
+        <li>En pause, appuyer sur <strong>Reprendre</strong>.</li>
+        <li>En repos de récupération, le message affiche l’heure de fin. <strong>Je me sens bien</strong> lève le repos lorsque le délai le permet.</li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">9</div><h2>Gains et remises espèces</h2></div>
+      <p>L’onglet Gains affiche les courses, les gains livrés, l’encours espèces et le plafond.</p>
+      <h3>Espèces</h3>
+      <ul class="plain">
+        <li>Les courses payées en espèces augmentent l’encours.</li>
+        <li>Proche du plafond : remettre les espèces. La course en cours n’est pas coupée.</li>
+        <li>Plafond atteint : déclarer une remise dans Gains avant de nouvelles courses en espèces.</li>
+      </ul>
+      <h3>Déclarer une remise</h3>
+      <ol class="steps">
+        <li>Ouvrir <strong>Gains</strong>.</li>
+        <li>Saisir un montant supérieur à 0, inférieur ou égal à l’encours.</li>
+        <li>Appuyer sur <strong>Déclarer la remise</strong>.</li>
+        <li>Le bureau confirme le comptage. Le solde ne baisse qu’après confirmation partenaire.</li>
+      </ol>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">10</div><h2>Connexion, mot de passe, compte</h2></div>
+      <h3>Se reconnecter</h3>
+      <ol class="steps">
+        <li>Ouvrir Quick Serve Coursier.</li>
+        <li>Appuyer sur Se connecter.</li>
+        <li>Saisir e-mail ou téléphone, puis le mot de passe.</li>
+        <li>Le compte livreur revient sur l’accueil coursier.</li>
+      </ol>
+      <h3>Mot de passe oublié</h3>
+      <p>La réinitialisation actuelle passe par e-mail. Un compte créé uniquement avec un téléphone doit contacter le support.</p>
+      <h3>Mauvais espace</h3>
+      <p>Un compte livreur ouvert dans Quick Serve (client / restaurant) est refusé. Utiliser Quick Serve Coursier.</p>
+      <h3>Réglages utiles</h3>
+      <ul class="plain">
+        <li>Notifications d’offres : interrupteur dans Réglages.</li>
+        <li>Guidage vocal : activable dans Réglages.</li>
+        <li>Photo de profil : Profil, puis la photo.</li>
+        <li>Suppression de compte : Réglages → demande d’effacement. L’action est définitive ; certaines pièces légales peuvent être conservées un temps limité.</li>
+      </ul>
+      <h3>Aide</h3>
+      <p>L’assistance complète arrive bientôt. En cas de blocage : <a href="mailto:contact@quickserve.food">contact@quickserve.food</a>.</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">11</div><h2>Checklist de mise en service</h2></div>
+      <ul class="check">
+        <li><span class="box"></span><span>App Quick Serve Coursier installée</span></li>
+        <li><span class="box"></span><span>Compte livreur créé</span></li>
+        <li><span class="box"></span><span>Véhicule choisi et noté</span></li>
+        <li><span class="box"></span><span>Code à 6 chiffres validé</span></li>
+        <li><span class="box"></span><span>Pièce d’identité photographiée (recommandé)</span></li>
+        <li><span class="box"></span><span>Scan antivirus terminé</span></li>
+        <li><span class="box"></span><span>Dossier KYC soumis</span></li>
+        <li><span class="box"></span><span>KYC validé</span></li>
+        <li><span class="box"></span><span>Localisation premier plan et arrière-plan autorisées</span></li>
+        <li><span class="box"></span><span>Notifications d’offres autorisées</span></li>
+        <li><span class="box"></span><span>Appareil photo autorisé</span></li>
+        <li><span class="box"></span><span>Zone couverte détectée</span></li>
+        <li><span class="box"></span><span>Passage En ligne réussi</span></li>
+        <li><span class="box"></span><span>Première offre acceptée</span></li>
+        <li><span class="box"></span><span>Code de retrait restaurant saisi</span></li>
+        <li><span class="box"></span><span>Arrivée client à moins de 250 m</span></li>
+        <li><span class="box"></span><span>Code client validé, course clôturée</span></li>
+        <li><span class="box"></span><span>Encours espèces suivi, remise déclarée si besoin</span></li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">12</div><h2>Parcours en une page</h2></div>
+      <div class="flow">Installer Quick Serve Coursier
+        ↓
+Créer un compte livreur → choisir le véhicule
+        ↓
+Valider le code à 6 chiffres
+        ↓
+KYC : pièce d’identité (+ permis si besoin) → Soumettre
+        ↓
+Revue Quick Serve → KYC validé
+        ↓
+Autoriser GPS + notifications → Passer En ligne
+        ↓
+Offre → Accepter
+        ↓
+Restaurant : arrivée → code de retrait 4 caractères
+        ↓
+Client : moins de 250 m → arrivée → code client 4 caractères
+        ↓
+Course terminée → Gains
+        ↓
+Espèces : suivre le plafond → Déclarer une remise</div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">13</div><h2>Messages fréquents et contacts</h2></div>
+      <table>
+        <thead>
+          <tr><th>Situation</th><th>Que faire</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Identifiant déjà utilisé</td><td>Se connecter, ou s’inscrire avec un autre e-mail / numéro</td></tr>
+          <tr><td>Mot de passe trop court</td><td>12 caractères minimum</td></tr>
+          <tr><td>Mauvais espace / mauvais rôle</td><td>Utiliser Quick Serve Coursier avec le compte livreur</td></tr>
+          <tr><td>Fichier trop lourd</td><td>Compresser l’image (max ~15 Mo)</td></tr>
+          <tr><td>Type de fichier refusé</td><td>JPEG, PNG, WebP ou PDF</td></tr>
+          <tr><td>Scan antivirus en cours</td><td>Attendre environ 8 secondes</td></tr>
+          <tr><td>KYC requis / dossier en revue</td><td>Attendre la validation admin, puis retenter En ligne</td></tr>
+          <tr><td>Hors zone</td><td>Se rapprocher d’une zone couverte</td></tr>
+          <tr><td>Offre expirée ou déjà prise</td><td>Revenir à l’accueil, attendre la suivante</td></tr>
+          <tr><td>Trop loin du client</td><td>S’approcher à moins de 250 m, puis réessayer</td></tr>
+          <tr><td>Code client refusé</td><td>Demander le code affiché dans l’app client</td></tr>
+          <tr><td>Plafond espèces atteint</td><td>Déclarer une remise dans Gains</td></tr>
+          <tr><td>Compte suspendu</td><td>Écrire à contact@quickserve.food</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <strong>Contacts utiles</strong>
+        Support / onboarding : <a href="mailto:contact@quickserve.food">contact@quickserve.food</a><br />
+        Politique de confidentialité : <a href="https://quickserve.food/confidentialite.html">https://quickserve.food/confidentialite.html</a>
+      </div>
+      <p class="footer-note">Quick Serve Coursier · Procédure livreur · Version 1.0 · Document interne d’onboarding</p>
+    </section>
+  </body>
+</html>

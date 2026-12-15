@@ -99,7 +99,7 @@ export default function ChangePassword() {
               />
             </View>
             {error ? (
-              <Text className="mt-4 text-[13px] font-semibold text-red-500">{error}</Text>
+              <Text className="mt-4 text-[15px] font-semibold text-red-500">{error}</Text>
             ) : null}
           </ScrollView>
 

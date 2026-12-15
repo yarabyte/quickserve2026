@@ -11,8 +11,11 @@ import * as authApi from "@/lib/api/auth";
 import type { CourierVehicle } from "@/lib/api/auth";
 import { isCourierApp } from "@/lib/appVariant";
 import { ApiError, configureApiAuth } from "@/lib/api/client";
+import { closeCourierShift } from "@/lib/api/courier";
 import { deletePushToken } from "@/lib/api/devices";
+import { stopCourierBackgroundLocation } from "@/lib/courier/backgroundLocation";
 import { loadStoredPushToken, clearStoredPushToken } from "@/lib/auth/pushTokenStorage";
+import { clearShiftOpen } from "@/lib/courier/shiftStorage";
 import { looksLikeEmail, toE164 } from "@/lib/auth/phone";
 import {
   saveLastIdentifier,
@@ -385,6 +388,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     const current = sessionRef.current;
+    if (isCourierApp && current?.role === "courier") {
+      try {
+        await closeCourierShift();
+      } catch {
+        // no_open_shift or network — best-effort
+      }
+      try {
+        await stopCourierBackgroundLocation();
+      } catch {
+        // ignore
+      }
+      if (current.accountId) {
+        try {
+          await clearShiftOpen(current.accountId);
+        } catch {
+          // ignore
+        }
+      }
+    }
     try {
       const pushToken = await loadStoredPushToken();
       if (pushToken) {

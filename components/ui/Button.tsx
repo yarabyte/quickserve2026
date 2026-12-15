@@ -78,7 +78,7 @@ export function Button({
       ) : (
         <>
           {icon ? <View>{icon}</View> : null}
-          <Text className={`font-bold text-[16px] ${styles.text}`}>{label}</Text>
+          <Text className={`font-bold text-[17px] ${styles.text}`}>{label}</Text>
         </>
       )}
     </Pressable>

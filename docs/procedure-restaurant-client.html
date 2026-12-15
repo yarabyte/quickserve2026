@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Quick Serve — Procédure restaurant client</title>
+    <style>
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf") format("truetype");
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf") format("truetype");
+        font-weight: 500;
+      }
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.ttf") format("truetype");
+        font-weight: 600;
+      }
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf") format("truetype");
+        font-weight: 700;
+      }
+      @font-face {
+        font-family: "Plus Jakarta Sans";
+        src: url("../node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf") format("truetype");
+        font-weight: 800;
+      }
+
+      :root {
+        --brand: #ee5a24;
+        --brand-dark: #c9410f;
+        --brand-tint: #fce9e1;
+        --cream: #f2ebe1;
+        --cream-card: #fbf6ef;
+        --ink: #211c18;
+        --ink-soft: #4a423b;
+        --ink-muted: #8c8279;
+        --white: #ffffff;
+        --black: #0e0c0b;
+        --success: #17b877;
+        --amber: #e39b2b;
+        --line: #e4d8c8;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Plus Jakarta Sans", sans-serif;
+        font-weight: 500;
+        color: var(--ink);
+        background: var(--white);
+        font-size: 10.4pt;
+        line-height: 1.48;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      @page {
+        size: A4;
+        margin: 16mm 15mm 18mm 15mm;
+      }
+      @page :first {
+        margin: 0;
+      }
+
+      .cover {
+        min-height: 297mm;
+        background: var(--black);
+        color: var(--white);
+        padding: 22mm 18mm 18mm;
+        display: flex;
+        flex-direction: column;
+        page-break-after: always;
+        position: relative;
+        overflow: hidden;
+        z-index: 3;
+      }
+      .cover:before {
+        content: "";
+        position: absolute;
+        right: -40mm;
+        top: -30mm;
+        width: 140mm;
+        height: 140mm;
+        border-radius: 50%;
+        background: rgba(238, 90, 36, 0.22);
+      }
+      .cover:after {
+        content: "";
+        position: absolute;
+        left: -30mm;
+        bottom: -40mm;
+        width: 120mm;
+        height: 120mm;
+        border-radius: 50%;
+        background: rgba(238, 90, 36, 0.12);
+      }
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        position: relative;
+        z-index: 1;
+      }
+      .logo {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: var(--brand);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .logo svg { width: 20px; height: 20px; color: white; }
+      .brand-name {
+        font-weight: 800;
+        font-size: 16pt;
+        letter-spacing: -0.03em;
+      }
+      .cover-kicker {
+        margin-top: 42mm;
+        display: inline-block;
+        align-self: flex-start;
+        width: auto;
+        background: var(--brand);
+        color: white;
+        font-weight: 700;
+        font-size: 9pt;
+        letter-spacing: 0.08em;
+        padding: 6px 12px;
+        border-radius: 999px;
+        position: relative;
+        z-index: 1;
+      }
+      .cover h1 {
+        margin: 14px 0 12px;
+        font-size: 32pt;
+        line-height: 1.08;
+        letter-spacing: -0.04em;
+        font-weight: 800;
+        max-width: 150mm;
+        position: relative;
+        z-index: 1;
+      }
+      .cover-lead {
+        color: rgba(255,255,255,0.78);
+        font-size: 12pt;
+        line-height: 1.45;
+        max-width: 145mm;
+        position: relative;
+        z-index: 1;
+      }
+      .cover-meta {
+        margin-top: auto;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        position: relative;
+        z-index: 1;
+      }
+      .cover-meta div {
+        background: rgba(255,255,255,0.06);
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 14px;
+        padding: 12px 14px;
+      }
+      .cover-meta span {
+        display: block;
+        color: rgba(255,255,255,0.55);
+        font-size: 8pt;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      .cover-meta strong {
+        font-size: 10.5pt;
+        font-weight: 700;
+      }
+
+      h2 {
+        font-size: 16pt;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        margin: 0 0 8px;
+        page-break-after: avoid;
+      }
+      h3 {
+        font-size: 11.5pt;
+        font-weight: 800;
+        margin: 14px 0 6px;
+        page-break-after: avoid;
+      }
+      p { margin: 0 0 8px; }
+      .lead { color: var(--ink-soft); margin-bottom: 12px; }
+
+      .toc {
+        page-break-after: always;
+      }
+      .toc ol {
+        list-style: none;
+        margin: 12px 0 0;
+        padding: 0;
+      }
+      .toc li {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid var(--line);
+        padding: 8px 0;
+        font-weight: 600;
+      }
+      .toc .num {
+        color: var(--brand);
+        font-weight: 800;
+        width: 28px;
+        flex: none;
+      }
+      .toc .label { flex: 1; }
+
+      .section { page-break-inside: auto; margin-bottom: 16px; }
+      .section-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 4px 0 10px;
+        page-break-after: avoid;
+      }
+      .badge {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--brand);
+        color: white;
+        font-weight: 800;
+        font-size: 10pt;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 8px 0 12px;
+        page-break-inside: avoid;
+        font-size: 9.6pt;
+      }
+      th, td {
+        border: 1px solid var(--line);
+        padding: 7px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--cream);
+        font-weight: 800;
+        font-size: 8.4pt;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      td { background: white; }
+
+      ol.steps, ul.plain {
+        margin: 0 0 10px;
+        padding-left: 18px;
+      }
+      ol.steps li, ul.plain li { margin: 0 0 5px; }
+
+      .callout {
+        background: var(--cream-card);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--brand);
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin: 8px 0 12px;
+        page-break-inside: avoid;
+      }
+      .callout strong { display: block; margin-bottom: 3px; }
+      .ok {
+        background: #edf9f3;
+        border-color: #c9ebd9;
+        border-left-color: var(--success);
+      }
+      .warn {
+        background: #fff6e8;
+        border-color: #f0ddb8;
+        border-left-color: var(--amber);
+      }
+
+      .flow {
+        background: var(--cream-card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 14px;
+        font-weight: 600;
+        line-height: 1.55;
+        page-break-inside: avoid;
+        white-space: pre-wrap;
+      }
+
+      .check {
+        list-style: none;
+        margin: 8px 0 12px;
+        padding: 0;
+      }
+      .check li {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        margin: 0 0 6px;
+        page-break-inside: avoid;
+      }
+      .box {
+        width: 13px;
+        height: 13px;
+        border: 1.5px solid var(--ink);
+        border-radius: 3px;
+        flex: none;
+        margin-top: 2px;
+      }
+
+      .footer-note {
+        margin-top: 10px;
+        color: var(--ink-muted);
+        font-size: 8.6pt;
+      }
+      a { color: var(--brand-dark); text-decoration: none; font-weight: 700; }
+
+      .keep { page-break-inside: avoid; }
+      .break { page-break-before: always; }
+    </style>
+  </head>
+  <body>
+    <section class="cover">
+      <div class="brand-row">
+        <div class="logo">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M11.15 3.25a7.75 7.75 0 1 1 0 15.5 7.75 7.75 0 0 1 0-15.5Z" stroke="currentColor" stroke-width="3.1"/>
+            <path d="m15.85 15.85 3.75 3.75" stroke="currentColor" stroke-width="3.1" stroke-linecap="round"/>
+            <path d="M12.25 7.1 9.05 11.7h2.55l-.55 4.4 3.7-5.1h-2.5z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-name">Quick Serve</div>
+      </div>
+
+      <div class="cover-kicker">PROCÉDURE OPÉRATIONNELLE</div>
+      <h1>Devenir restaurant client de la plateforme</h1>
+      <p class="cover-lead">
+        Parcours complet pour un établissement : création du compte, dossier,
+        adresse, menu, activation, puis traitement des commandes jusqu’à la remise
+        au livreur.
+      </p>
+
+      <div class="cover-meta">
+        <div>
+          <span>Application</span>
+          <strong>Quick Serve · com.hrskills.quickserve</strong>
+        </div>
+        <div>
+          <span>Public</span>
+          <strong>Gérant, associé, responsable d’exploitation</strong>
+        </div>
+        <div>
+          <span>Support</span>
+          <strong>contact@quickserve.food</strong>
+        </div>
+        <div>
+          <span>Version</span>
+          <strong>1.0 · 12 décembre 2026</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="toc">
+      <h2>Sommaire</h2>
+      <p class="lead">
+        Un compte restaurant s’ouvre dans l’app Quick Serve. Après inscription,
+        le compte arrive sur la console restaurant. L’établissement reste invisible
+        tant que le dossier n’est pas validé et que l’adresse n’est pas confirmée
+        dans une zone desservie.
+      </p>
+      <ol>
+        <li><span class="num">00</span><span class="label">Avant de commencer</span></li>
+        <li><span class="num">01</span><span class="label">Créer le compte restaurant</span></li>
+        <li><span class="num">02</span><span class="label">Vérifier le compte</span></li>
+        <li><span class="num">03</span><span class="label">Constituer et envoyer le dossier</span></li>
+        <li><span class="num">04</span><span class="label">Enregistrer l’adresse</span></li>
+        <li><span class="num">05</span><span class="label">Enregistrer les horaires</span></li>
+        <li><span class="num">06</span><span class="label">Publier le menu</span></li>
+        <li><span class="num">07</span><span class="label">Activer la visibilité</span></li>
+        <li><span class="num">08</span><span class="label">Régler la livraison</span></li>
+        <li><span class="num">09</span><span class="label">Traiter les commandes</span></li>
+        <li><span class="num">10</span><span class="label">Connexion, mot de passe, déconnexion</span></li>
+        <li><span class="num">11</span><span class="label">Checklist de mise en ligne</span></li>
+        <li><span class="num">12</span><span class="label">Parcours en une page</span></li>
+        <li><span class="num">13</span><span class="label">Messages fréquents et contacts</span></li>
+      </ol>
+      <div class="callout">
+        <strong>Documents liés</strong>
+        Site : <a href="https://quickserve.food">quickserve.food</a><br />
+        Confidentialité : <a href="https://quickserve.food/confidentialite.html">quickserve.food/confidentialite.html</a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">0</div><h2>Avant de commencer</h2></div>
+
+      <h3>Matériel et accès</h3>
+      <ul class="plain">
+        <li>Téléphone ou tablette avec l’app <strong>Quick Serve</strong>. La version Quick Serve Coursier est réservée aux livreurs.</li>
+        <li>Connexion internet stable.</li>
+        <li>Accès à la galerie photo, pour le justificatif et les photos de plats.</li>
+        <li>Localisation autorisée au moment d’enregistrer l’adresse.</li>
+        <li>Boîte e-mail ou numéro de téléphone joignable, pour recevoir le code à 6 chiffres.</li>
+      </ul>
+
+      <h3>Pièces à préparer</h3>
+      <table>
+        <thead>
+          <tr><th>Pièce</th><th>Obligatoire</th><th>Usage</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Raison sociale</td><td>Oui</td><td>Identité légale du dossier</td></tr>
+          <tr><td>N° d’immatriculation (RC / NIU)</td><td>Oui</td><td>Vérification de l’établissement</td></tr>
+          <tr><td>Justificatif : registre de commerce, patente ou pièce équivalente</td><td>Oui</td><td>Photo lisible depuis la galerie</td></tr>
+          <tr><td>N° fiscal</td><td>Non</td><td>Complément du dossier</td></tr>
+          <tr><td>Adresse réelle du restaurant</td><td>Oui</td><td>Carte, zone de livraison, activation</td></tr>
+          <tr><td>Menu : nom, prix en FCFA, photo</td><td>Recommandé dès le départ</td><td>Catalogue client</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Règles de compte</h3>
+      <ol class="steps">
+        <li>Un identifiant (e-mail ou téléphone) sert à un seul rôle. Un compte client ou livreur ne peut pas devenir restaurant avec le même identifiant.</li>
+        <li>Le rôle Restaurant se choisit à l’inscription. Il reste attaché au compte.</li>
+        <li>Mot de passe : 12 à 128 caractères.</li>
+        <li>Nom affiché : 2 à 120 caractères.</li>
+        <li>L’établissement doit être dans une zone couverte (ex. Yaoundé). Hors zone, l’adresse est refusée.</li>
+      </ol>
+      <div class="callout">
+        <strong>Partenaire territorial</strong>
+        Si le restaurant passe par un réseau, une enseigne ou une zone locale, le partenaire peut accompagner l’onboarding. Le compte restaurant se crée ensuite dans l’app.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">1</div><h2>Créer le compte restaurant</h2></div>
+      <ol class="steps">
+        <li>Ouvrir <strong>Quick Serve</strong>.</li>
+        <li>Sur l’écran d’accueil, appuyer sur <strong>Créer un compte</strong>.</li>
+        <li>Dans <strong>Je suis</strong>, choisir <strong>Restaurant</strong> (hint : Vendre).</li>
+        <li>Choisir le canal : <strong>E-mail</strong> (adresse valide, 254 caractères max) ou <strong>Téléphone</strong> (format local Cameroun <em>6XX XX XX XX</em> ou international <em>+237 6XX XX XX XX</em>).</li>
+        <li>Saisir le nom complet du responsable (2 à 120 caractères).</li>
+        <li>Saisir un mot de passe d’au moins 12 caractères.</li>
+        <li>Cocher l’acceptation des conditions d’utilisation et de la politique de confidentialité.</li>
+        <li>Appuyer sur <strong>Continuer</strong>.</li>
+      </ol>
+      <div class="callout ok">
+        <strong>Résultat attendu</strong>
+        L’écran Vérifie ton compte s’ouvre. Un code à 6 chiffres part par e-mail ou SMS.
+      </div>
+      <div class="callout warn">
+        <strong>Si l’identifiant a déjà un compte</strong>
+        Se connecter avec cet identifiant, ou créer le compte restaurant avec un autre e-mail ou numéro.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">2</div><h2>Vérifier le compte</h2></div>
+      <ol class="steps">
+        <li>Saisir le code à 6 chiffres reçu.</li>
+        <li>Appuyer sur <strong>Valider</strong>.</li>
+        <li>Si le code n’arrive pas : attendre 30 secondes, puis appuyer sur <strong>Renvoyer le code</strong>.</li>
+        <li>En cas de trop de tentatives, l’app peut bloquer l’envoi environ 15 minutes. Attendre le compte à rebours affiché.</li>
+      </ol>
+      <div class="callout ok">
+        <strong>Résultat attendu</strong>
+        Ouverture de la Console restaurant. Les pastilles affichent en général : Pas encore visible, et Dossier à envoyer.
+      </div>
+      <p>À partir de là, cinq onglets sont disponibles : <strong>Commandes</strong>, <strong>Dossier</strong>, <strong>Adresse</strong>, <strong>Horaires</strong>, <strong>Menu</strong>.</p>
+    </section>
+
+    <section class="section break">
+      <div class="section-head"><div class="badge">3</div><h2>Constituer et envoyer le dossier</h2></div>
+      <p class="lead">Le dossier est obligatoire pour apparaître chez les clients. Menu, horaires et adresse peuvent avancer en parallèle, y compris pendant la revue.</p>
+      <ol class="steps">
+        <li>Ouvrir l’onglet <strong>Dossier</strong>.</li>
+        <li>Renseigner la raison sociale (ex. Le Palmier SARL), le n° d’immatriculation (RC / NIU), et le n° fiscal s’il est disponible.</li>
+        <li>Appuyer sur <strong>Choisir</strong> / <strong>Ajouter un document</strong>.</li>
+        <li>Autoriser l’accès aux photos si demandé.</li>
+        <li>Sélectionner une photo nette, complète et lisible du justificatif.</li>
+        <li>Attendre la fin du scan antivirus (environ 8 secondes). Le bouton d’envoi reste inactif pendant ce scan.</li>
+        <li>Quand le message <strong>Document prêt</strong> apparaît, appuyer sur <strong>Soumettre le dossier</strong>.</li>
+      </ol>
+      <div class="callout ok">
+        <strong>Résultat attendu</strong>
+        Pastille Dossier envoyé. Menu, horaires et adresse restent modifiables sans renvoyer le dossier.
+      </div>
+
+      <h3>Pendant la revue</h3>
+      <ul class="plain">
+        <li>L’équipe Quick Serve vérifie les pièces.</li>
+        <li>L’établissement reste invisible aux clients.</li>
+        <li>On peut déjà publier le menu, enregistrer les horaires et l’adresse.</li>
+        <li>Si une pièce est mauvaise : Remplacer les pièces, puis Resoumettre le dossier.</li>
+      </ul>
+
+      <h3>Si le dossier est refusé</h3>
+      <ol class="steps">
+        <li>Lire le bandeau Dossier refusé.</li>
+        <li>Ouvrir Dossier.</li>
+        <li>Corriger les champs et/ou remplacer le justificatif.</li>
+        <li>Resoumettre.</li>
+        <li>Horaires et menu restent accessibles pendant la correction.</li>
+      </ol>
+
+      <h3>Si le dossier est validé</h3>
+      <p>La pastille passe à Dossier validé. Un changement d’identité légale (raison sociale, registre) passe ensuite par le support, sans nouvel envoi dans l’onglet Dossier.</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">4</div><h2>Enregistrer l’adresse</h2></div>
+      <p class="lead">L’adresse est indépendante du dossier. Hors zone couverte, l’enregistrement est refusé.</p>
+      <ol class="steps">
+        <li>Ouvrir l’onglet <strong>Adresse</strong>.</li>
+        <li>Saisir l’adresse du restaurant (ex. Avenue Bastos, Yaoundé).</li>
+        <li>Appuyer sur <strong>Utiliser ma position</strong> sur place, au restaurant, pour caler latitude et longitude.</li>
+        <li>Vérifier les coordonnées affichées.</li>
+        <li>Appuyer sur <strong>Enregistrer l’adresse</strong>.</li>
+      </ol>
+      <table>
+        <thead>
+          <tr><th>Message</th><th>Signification</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Adresse enregistrée. Le restaurant reste invisible tant que le dossier n’est pas validé.</td>
+            <td>Position OK, dossier encore en cours</td>
+            <td>Attendre la validation</td>
+          </tr>
+          <tr>
+            <td>Cette position n’est pas encore desservie. Choisis une adresse dans une zone couverte (ex. Yaoundé).</td>
+            <td>Hors zone</td>
+            <td>Repositionner dans une zone desservie</td>
+          </tr>
+          <tr>
+            <td>Adresse confirmée — le restaurant est maintenant visible.</td>
+            <td>Dossier déjà validé et adresse OK</td>
+            <td>Passer à l’exploitation</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>Si la pastille de zone indique que la zone n’est peut-être pas encore couverte, confirmer la position avant d’enregistrer.</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">5</div><h2>Enregistrer les horaires</h2></div>
+      <p>Les horaires sont accessibles dès l’ouverture de la console, sans attendre la validation du dossier.</p>
+      <ol class="steps">
+        <li>Ouvrir l’onglet <strong>Horaires</strong>.</li>
+        <li>L’app propose actuellement : tous les jours, 08:00 – 22:00.</li>
+        <li>Appuyer sur <strong>Enregistrer ces horaires</strong>.</li>
+        <li>Attendre le message Horaires enregistrés.</li>
+      </ol>
+      <div class="callout">
+        <strong>Remplacement de la semaine</strong>
+        Un nouvel enregistrement remplace toute la semaine. Faire cette étape avant d’espérer recevoir des commandes.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">6</div><h2>Publier le menu</h2></div>
+      <p class="lead">Le menu peut être publié avant la visibilité publique. Tant que le restaurant n’est pas visible, les plats restent privés côté clients.</p>
+      <h3>Ajouter un plat</h3>
+      <ol class="steps">
+        <li>Ouvrir l’onglet <strong>Menu</strong>.</li>
+        <li>Saisir le nom du plat, la description (optionnel) et le prix en FCFA (nombre positif ou zéro).</li>
+        <li>Appuyer sur <strong>Ajouter une photo</strong>, choisir une image, attendre le scan (environ 8 secondes).</li>
+        <li>Appuyer sur <strong>Publier le plat</strong>.</li>
+        <li>Répéter pour chaque plat.</li>
+      </ol>
+      <h3>Modifier un plat</h3>
+      <ol class="steps">
+        <li>Appuyer sur le plat dans la liste.</li>
+        <li>Ajuster nom, description, prix, photo.</li>
+        <li>Appuyer sur <strong>Enregistrer le plat</strong>.</li>
+        <li>Appuyer sur <strong>Annuler</strong> pour quitter l’édition sans sauver.</li>
+      </ol>
+      <div class="callout">
+        <strong>Conseils catalogue</strong>
+        Photo du plat, nom clair, prix réel en FCFA, au moins les plats phares avant l’ouverture.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">7</div><h2>Activer la visibilité</h2></div>
+      <p>Deux conditions doivent être réunies :</p>
+      <ol class="steps">
+        <li>Dossier validé.</li>
+        <li>Adresse enregistrée dans une zone couverte.</li>
+      </ol>
+      <p>Ensuite :</p>
+      <ol class="steps">
+        <li>Appuyer sur <strong>Actualiser</strong> dans le bandeau.</li>
+        <li>Si le bandeau affiche <strong>Presque visible</strong> : « Le dossier est validé. Reconfirme l’adresse pour activer le restaurant. »</li>
+        <li>Appuyer sur <strong>Reconfirmer l’adresse</strong>.</li>
+        <li>Vérifier les pastilles : <strong>Visible</strong> et <strong>Dossier validé</strong>.</li>
+      </ol>
+      <div class="callout ok">
+        <strong>Résultat attendu</strong>
+        Le restaurant apparaît dans la découverte clients. L’onglet Commandes devient le poste de travail quotidien.
+      </div>
+      <h3>Si le statut reste Pas encore visible</h3>
+      <ul class="plain">
+        <li>Dossier pas encore validé : attendre ou corriger.</li>
+        <li>Adresse absente : l’enregistrer.</li>
+        <li>Adresse enregistrée mais statut encore en pause après validation : Reconfirmer l’adresse.</li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">8</div><h2>Régler la livraison</h2></div>
+      <p>Une fois dans Commandes, le bloc Livraison permet de fixer le mode opératoire.</p>
+      <h3>Politique de flotte</h3>
+      <p>Choisir une option. Elle s’applique aux prochaines commandes.</p>
+      <table>
+        <thead>
+          <tr><th>Option</th><th>Comportement</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Quick Serve d’abord</td><td>Les livreurs Quick Serve sont prioritaires</td></tr>
+          <tr><td>Mes livreurs d’abord</td><td>La flotte du restaurant est prioritaire</td></tr>
+          <tr><td>Le plus rapide</td><td>Attribution au livreur le plus rapide</td></tr>
+        </tbody>
+      </table>
+      <h3>Espèces</h3>
+      <p>Basculer Espèces acceptées / Espèces refusées. Le réglage vaut pour les prochaines commandes. Les commandes déjà passées restent inchangées.</p>
+      <h3>Flotte propre (si besoin)</h3>
+      <ol class="steps">
+        <li>Récupérer l’identifiant livreur (<strong>USR-…</strong>).</li>
+        <li>Le coller dans Mes livreurs.</li>
+        <li>Appuyer sur <strong>Lier</strong>.</li>
+        <li>Appuyer sur le nom pour voir les livraisons faites pour le restaurant.</li>
+        <li>Appuyer sur <strong>Retirer</strong> pour détacher un livreur.</li>
+      </ol>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">9</div><h2>Traiter les commandes</h2></div>
+      <p class="lead">Ouvrir Commandes. La liste se rafraîchit environ toutes les 5 secondes.</p>
+
+      <h3>9.1 Nouvelle commande — À valider</h3>
+      <p>Statuts concernés : paiement en cours ou commande payée.</p>
+      <ol class="steps">
+        <li>Choisir le temps de préparation : 10, 15, 20 ou 30 min.</li>
+        <li>Lire articles, quantités, notes, adresse de livraison, paiement.</li>
+        <li>Soit <strong>Accepter · X min</strong>, soit <strong>Refuser</strong>, puis choisir le motif : Rupture de stock, Cuisine saturée, Restaurant fermé, Autre.</li>
+      </ol>
+      <p>Respecter le délai d’acceptation affiché. Une commande non traitée peut être relancée côté plateforme.</p>
+
+      <h3>9.2 Cuisine</h3>
+      <ol class="steps">
+        <li>Lancer la préparation.</li>
+        <li>Si un article manque, proposer un remplacement ou un retrait.</li>
+        <li>Quand la commande est prête, appuyer sur <strong>Terminé</strong>.</li>
+      </ol>
+      <div class="callout warn">
+        <strong>Point opérationnel</strong>
+        La commande n’apparaît chez le livreur qu’après Terminé. Marquer prêt uniquement lorsque le sac est réellement prêt à être remis.
+      </div>
+
+      <h3>9.3 Remise au livreur</h3>
+      <ol class="steps">
+        <li>Vérifier le numéro de commande.</li>
+        <li>Remettre le colis au livreur assigné.</li>
+        <li>Utiliser le code de retrait de la commande si l’app le demande.</li>
+        <li>Après livraison, noter le livreur si l’écran le propose (ponctualité, respect, procédure, manutention).</li>
+      </ol>
+
+      <h3>9.4 Fin de service</h3>
+      <ul class="plain">
+        <li>Vérifier qu’aucune commande n’est restée en À valider.</li>
+        <li>Contrôler les plats en rupture avant le prochain service.</li>
+        <li>Se déconnecter sur un appareil partagé.</li>
+      </ul>
+    </section>
+
+    <section class="section break">
+      <div class="section-head"><div class="badge">10</div><h2>Connexion, mot de passe, déconnexion</h2></div>
+      <h3>Se reconnecter</h3>
+      <ol class="steps">
+        <li>Ouvrir Quick Serve.</li>
+        <li>Appuyer sur Se connecter.</li>
+        <li>Saisir e-mail ou téléphone, puis le mot de passe.</li>
+        <li>Le compte restaurant revient sur la console.</li>
+      </ol>
+      <h3>Mot de passe oublié</h3>
+      <p>La réinitialisation actuelle passe par e-mail. Un compte créé uniquement avec un téléphone doit contacter le support.</p>
+      <h3>Compte verrouillé ou suspendu</h3>
+      <ul class="plain">
+        <li>Verrouillage temporaire : attendre le compte à rebours (souvent environ 15 min).</li>
+        <li>Suspension : écrire à <a href="mailto:contact@quickserve.food">contact@quickserve.food</a>.</li>
+      </ul>
+      <h3>Mauvaise application</h3>
+      <p>Un compte restaurant ouvert dans Quick Serve Coursier est refusé. Utiliser Quick Serve.</p>
+      <h3>Identifiant restaurant manquant</h3>
+      <p>Si la console affiche Restaurant introuvable, se déconnecter, se reconnecter, puis contacter le support si le problème persiste.</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">11</div><h2>Checklist de mise en ligne</h2></div>
+      <ul class="check">
+        <li><span class="box"></span><span>App Quick Serve installée</span></li>
+        <li><span class="box"></span><span>Compte créé avec le rôle Restaurant</span></li>
+        <li><span class="box"></span><span>Code à 6 chiffres validé</span></li>
+        <li><span class="box"></span><span>Raison sociale renseignée</span></li>
+        <li><span class="box"></span><span>N° d’immatriculation renseigné</span></li>
+        <li><span class="box"></span><span>Justificatif photo envoyé et scan terminé</span></li>
+        <li><span class="box"></span><span>Dossier soumis</span></li>
+        <li><span class="box"></span><span>Adresse saisie</span></li>
+        <li><span class="box"></span><span>Position GPS prise sur place</span></li>
+        <li><span class="box"></span><span>Adresse enregistrée dans une zone couverte</span></li>
+        <li><span class="box"></span><span>Horaires 08:00–22:00 enregistrés</span></li>
+        <li><span class="box"></span><span>Au moins les plats principaux publiés, avec prix</span></li>
+        <li><span class="box"></span><span>Photos de plats uploadées et scannées</span></li>
+        <li><span class="box"></span><span>Dossier validé</span></li>
+        <li><span class="box"></span><span>Adresse reconfirmée</span></li>
+        <li><span class="box"></span><span>Pastille Visible</span></li>
+        <li><span class="box"></span><span>Politique de flotte choisie</span></li>
+        <li><span class="box"></span><span>Politique espèces choisie</span></li>
+        <li><span class="box"></span><span>Équipe formée : accepter, préparer, Terminé, remettre au livreur</span></li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">12</div><h2>Parcours en une page</h2></div>
+      <div class="flow">Installer Quick Serve
+        ↓
+Créer un compte → rôle Restaurant
+        ↓
+Valider le code à 6 chiffres
+        ↓
+Console restaurant
+        ├─ Dossier : raison sociale + immatriculation + justificatif → Soumettre
+        ├─ Adresse : texte + GPS sur place → Enregistrer
+        ├─ Horaires : 08:00–22:00 → Enregistrer
+        └─ Menu : plats + prix + photos → Publier
+        ↓
+Revue Quick Serve
+        ↓
+Dossier validé → Reconfirmer l’adresse
+        ↓
+Restaurant Visible
+        ↓
+Régler livraison (flotte + espèces)
+        ↓
+Accepter → Préparer → Terminé → Remise livreur</div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div class="badge">13</div><h2>Messages fréquents et contacts</h2></div>
+      <table>
+        <thead>
+          <tr><th>Situation</th><th>Que faire</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Identifiant déjà utilisé</td><td>Se connecter, ou s’inscrire avec un autre e-mail / numéro</td></tr>
+          <tr><td>Mot de passe trop court</td><td>12 caractères minimum</td></tr>
+          <tr><td>Conditions non cochées</td><td>Accepter CGU et confidentialité</td></tr>
+          <tr><td>Document encore en scan</td><td>Attendre environ 8 secondes</td></tr>
+          <tr><td>Dossier incomplet</td><td>Raison sociale + immatriculation + justificatif</td></tr>
+          <tr><td>Position hors zone</td><td>Rester dans une zone desservie (ex. Yaoundé)</td></tr>
+          <tr><td>Photo de plat encore en scan</td><td>Attendre, puis republier</td></tr>
+          <tr><td>Restaurant invisible après validation</td><td>Reconfirmer l’adresse, puis Actualiser</td></tr>
+          <tr><td>Aucun livreur en ligne</td><td>Commande prête côté cuisine ; le dispatch reprend dès qu’un livreur est disponible</td></tr>
+          <tr><td>Compte suspendu</td><td>Écrire à contact@quickserve.food</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <strong>Contacts utiles</strong>
+        Support / onboarding : <a href="mailto:contact@quickserve.food">contact@quickserve.food</a> — réponse partenaire annoncée sous 48 h sur le site.<br />
+        Politique de confidentialité : <a href="https://quickserve.food/confidentialite.html">https://quickserve.food/confidentialite.html</a>
+      </div>
+      <p class="footer-note">Quick Serve · Procédure restaurant client · Version 1.0 · Document interne d’onboarding</p>
+    </section>
+  </body>
+</html>

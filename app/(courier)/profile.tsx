@@ -179,16 +179,16 @@ export default function CourierProfile() {
               <Text className="text-[20px] font-extrabold tracking-tight text-cloud">
                 {profile.name || "Mon profil"}
               </Text>
-              <Text className="mt-0.5 text-[13px] font-medium text-cloud-muted">
+              <Text className="mt-0.5 text-[15px] font-medium text-cloud-muted">
                 {contact}
               </Text>
               {profile.email && profile.phone ? (
-                <Text className="mt-0.5 text-[12px] font-medium text-cloud-faint">
+                <Text className="mt-0.5 text-[14px] font-medium text-cloud-faint">
                   {profile.phone}
                 </Text>
               ) : null}
               <Pressable onPress={() => void pickPhoto()} className="mt-2 self-start">
-                <Text className="text-[12px] font-bold text-brand">
+                <Text className="text-[14px] font-bold text-brand">
                   Changer la photo
                 </Text>
               </Pressable>
@@ -200,17 +200,17 @@ export default function CourierProfile() {
               className="mb-5 rounded-[20px] border border-night-border bg-night-card px-4 py-3.5"
               style={nightCardShadow}
             >
-              <Text className="text-[12px] font-bold text-cloud-muted">
+              <Text className="text-[14px] font-bold text-cloud-muted">
                 Réputation
               </Text>
               <Text className="mt-0.5 text-[22px] font-extrabold text-cloud">
                 {reputation.score.toFixed(1)}
-                <Text className="text-[13px] font-semibold text-cloud-muted">
+                <Text className="text-[15px] font-semibold text-cloud-muted">
                   {" "}
                   / 5 · {reputation.qualityLevel || "n/a"}
                 </Text>
               </Text>
-              <Text className="mt-1 text-[12px] font-medium text-cloud-muted">
+              <Text className="mt-1 text-[14px] font-medium text-cloud-muted">
                 {reputation.totalReviews ?? 0} avis ·{" "}
                 {reputation.performance?.completedMissions ?? 0} missions
               </Text>
@@ -222,10 +222,10 @@ export default function CourierProfile() {
               className="flex-1 items-center rounded-[18px] border border-night-border bg-night-card px-3 py-3.5"
               style={nightCardShadow}
             >
-              <Text className="text-[18px] font-extrabold text-cloud">
+              <Text className="text-[19px] font-extrabold text-cloud">
                 {cash ? formatPrice(cash.cash_balance) : "—"}
               </Text>
-              <Text className="mt-0.5 text-center text-[11px] font-semibold text-cloud-muted">
+              <Text className="mt-0.5 text-center text-[13px] font-semibold text-cloud-muted">
                 Encours
               </Text>
             </View>
@@ -233,10 +233,10 @@ export default function CourierProfile() {
               className="flex-1 items-center rounded-[18px] border border-night-border bg-night-card px-3 py-3.5"
               style={nightCardShadow}
             >
-              <Text className="text-[14px] font-extrabold text-cloud">
+              <Text className="text-[16px] font-extrabold text-cloud">
                 {kycLabel(kycStatus)}
               </Text>
-              <Text className="mt-0.5 text-center text-[11px] font-semibold text-cloud-muted">
+              <Text className="mt-0.5 text-center text-[13px] font-semibold text-cloud-muted">
                 KYC
               </Text>
             </View>
@@ -245,12 +245,12 @@ export default function CourierProfile() {
               style={nightCardShadow}
             >
               <Text
-                className="text-center text-[13px] font-extrabold text-cloud"
+                className="text-center text-[15px] font-extrabold text-cloud"
                 numberOfLines={2}
               >
                 {zoneLabel}
               </Text>
-              <Text className="mt-0.5 text-center text-[11px] font-semibold text-cloud-muted">
+              <Text className="mt-0.5 text-center text-[13px] font-semibold text-cloud-muted">
                 Zone
               </Text>
             </View>
@@ -273,10 +273,10 @@ export default function CourierProfile() {
                   <item.icon size={19} color="#F79256" />
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-[15px] font-bold text-cloud">
+                  <Text className="text-[16px] font-bold text-cloud">
                     {item.label}
                   </Text>
-                  <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+                  <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                     {item.hint}
                   </Text>
                 </View>

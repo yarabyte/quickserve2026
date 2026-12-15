@@ -191,7 +191,7 @@ export default function Tracking() {
                     : "bg-brand"
               }`}
             />
-            <Text numberOfLines={1} className="flex-1 text-[13px] font-extrabold text-ink">
+            <Text numberOfLines={1} className="flex-1 text-[15px] font-extrabold text-ink">
               {chip.label}
             </Text>
           </View>
@@ -202,7 +202,7 @@ export default function Tracking() {
             className="absolute left-5 right-5 rounded-2xl bg-ink/90 px-3.5 py-2.5"
             style={{ top: insets.top + 56 }}
           >
-            <Text className="text-center text-[12px] font-bold text-white">
+            <Text className="text-center text-[14px] font-bold text-white">
               Connexion perdue, reconnexion…
             </Text>
           </View>
@@ -215,7 +215,7 @@ export default function Tracking() {
       >
         {usingNativeIsland ? (
           <View className="mb-3.5 self-start rounded-full bg-brand-tint px-3 py-1.5">
-            <Text className="text-[12px] font-bold text-brand">
+            <Text className="text-[14px] font-bold text-brand">
               Suivi actif dans Dynamic Island
             </Text>
           </View>
@@ -223,7 +223,7 @@ export default function Tracking() {
 
         <View className="mb-4 flex-row items-center justify-between">
           <View>
-            <Text className="text-[13px] font-semibold text-ink-muted">
+            <Text className="text-[15px] font-semibold text-ink-muted">
               Arrivée estimée
             </Text>
             <Text className="text-[26px] font-extrabold tracking-tight text-ink">
@@ -233,8 +233,8 @@ export default function Tracking() {
             </Text>
           </View>
           <View className="items-end">
-            <Text className="text-[13px] font-semibold text-ink-muted">Statut</Text>
-            <Text className="text-[15px] font-extrabold text-brand">
+            <Text className="text-[15px] font-semibold text-ink-muted">Statut</Text>
+            <Text className="text-[16px] font-extrabold text-brand">
               {delivered ? "Livrée" : phase.status}
             </Text>
           </View>
@@ -251,11 +251,11 @@ export default function Tracking() {
           ))}
         </View>
 
-        <Text className="mb-4 text-[14px] font-medium text-ink-muted">{message}</Text>
+        <Text className="mb-4 text-[16px] font-medium text-ink-muted">{message}</Text>
 
         {waitingLeftSec != null ? (
           <View className="mb-4 rounded-2xl bg-brand-tint px-3.5 py-3">
-            <Text className="text-[13px] font-bold text-brand-dark">
+            <Text className="text-[15px] font-bold text-brand-dark">
               {waitingLeftSec > 0
                 ? `Ton livreur t’attend encore ${Math.floor(waitingLeftSec / 60)} min ${String(waitingLeftSec % 60).padStart(2, "0")} s. Présente-toi pour réceptionner.`
                 : "Le délai d’attente de 8 minutes est dépassé."}
@@ -265,10 +265,10 @@ export default function Tracking() {
 
         {delivered ? (
           <View className="mb-4 rounded-[20px] border border-success/25 bg-success/10 px-4 py-4">
-            <Text className="text-[16px] font-extrabold text-success">
+            <Text className="text-[17px] font-extrabold text-success">
               Commande livrée
             </Text>
-            <Text className="mt-1 text-[13px] font-medium leading-5 text-ink-soft">
+            <Text className="mt-1 text-[15px] font-medium leading-5 text-ink-soft">
               Le code a été validé. Ta commande {lastOrder?.orderNumber} a bien été remise.
             </Text>
           </View>
@@ -277,13 +277,13 @@ export default function Tracking() {
             style={softShadow}
             className="mb-4 items-center rounded-[20px] border border-cream-border bg-cream-card px-4 py-4"
           >
-            <Text className="text-[12px] font-bold tracking-wide text-ink-muted">
+            <Text className="text-[14px] font-bold tracking-wide text-ink-muted">
               CODE DE REMISE
             </Text>
             <Text className="mt-1 text-[32px] font-extrabold tracking-[4px] text-ink">
               {deliveryCode.code}
             </Text>
-            <Text className="mt-1 text-center text-[12px] font-medium text-ink-muted">
+            <Text className="mt-1 text-center text-[14px] font-medium text-ink-muted">
               Communique ce code au coursier pour confirmer la livraison.
             </Text>
           </View>
@@ -291,22 +291,22 @@ export default function Tracking() {
 
         <View className="flex-row items-center gap-3.5 rounded-[20px] border border-cream-border bg-cream-card p-3.5">
           <View className="h-[52px] w-[52px] items-center justify-center rounded-full bg-ink">
-            <Text className="text-[16px] font-extrabold text-white">QS</Text>
+            <Text className="text-[17px] font-extrabold text-white">QS</Text>
           </View>
           <View className="flex-1">
-            <Text className="text-[16px] font-extrabold text-ink">Votre livreur</Text>
-            <Text className="mt-0.5 text-[13px] text-ink-muted">
+            <Text className="text-[17px] font-extrabold text-ink">Votre livreur</Text>
+            <Text className="mt-0.5 text-[15px] text-ink-muted">
               {lastOrder || tracking
                 ? courierAssignmentHint(lastOrder?.status ?? tracking?.status ?? "")
                 : "Aucune commande à suivre"}
             </Text>
             {reputation ? (
-              <Text className="mt-1 text-[12px] font-semibold text-ink-soft">
+              <Text className="mt-1 text-[14px] font-semibold text-ink-soft">
                 {reputation}
               </Text>
             ) : null}
             {etaAttribution && !delivered ? (
-              <Text className="mt-1 text-[12px] font-medium text-ink-muted">
+              <Text className="mt-1 text-[14px] font-medium text-ink-muted">
                 {etaAttribution}
               </Text>
             ) : null}
@@ -320,13 +320,13 @@ export default function Tracking() {
             }
             className="mt-4 items-center"
           >
-            <Text className="text-[13px] font-bold text-brand">
+            <Text className="text-[15px] font-bold text-brand">
               Détail · {lastOrder.orderNumber}
               {lastOrder.total ? ` · ${formatPrice(lastOrder.total)}` : ""}
             </Text>
           </Pressable>
         ) : !active ? (
-          <Text className="mt-4 text-center text-[13px] font-medium text-ink-muted">
+          <Text className="mt-4 text-center text-[15px] font-medium text-ink-muted">
             Aucune commande en cours.
           </Text>
         ) : null}

@@ -29,7 +29,16 @@ import { nightCardShadow } from "@/lib/shadows";
 export default function CourierSettings() {
   const { logout: authLogout } = useAuth();
   const { isNotifEnabled, setNotifPreference } = useBootstrap();
-  const { navSound, setNavSound } = useCourierPrefs();
+  const {
+    navSound,
+    setNavSound,
+    navLanguage,
+    setNavLanguage,
+    navVoiceId,
+    setNavVoiceId,
+    availableVoices,
+    previewVoice,
+  } = useCourierPrefs();
   const { openMaps, navigation } = useCourierSession();
   const offersEnabled = isNotifEnabled("operational", "push");
   const toggleOffers = async (enabled: boolean) => {
@@ -109,10 +118,10 @@ export default function CourierSettings() {
                   <Bike size={18} color="#EE5A24" />
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-[15px] font-bold text-cloud">
+                  <Text className="text-[16px] font-bold text-cloud">
                     Nouvelles courses
                   </Text>
-                  <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+                  <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                     Alertes pour les offres à proximité
                   </Text>
                 </View>
@@ -123,15 +132,15 @@ export default function CourierSettings() {
                   thumbColor={offersEnabled ? "#EE5A24" : "#7C7160"}
                 />
               </View>
-              <View className="flex-row items-center gap-3.5 px-4 py-4">
+              <View className="flex-row items-center gap-3.5 border-b border-night-borderAlt px-4 py-4">
                 <View className="h-10 w-10 items-center justify-center rounded-[12px] bg-night-well">
                   <Send size={16} color="#F79256" />
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-[15px] font-bold text-cloud">
+                  <Text className="text-[16px] font-bold text-cloud">
                     Sons navigation
                   </Text>
-                  <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+                  <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                     Indications vocales pendant la course
                   </Text>
                 </View>
@@ -142,6 +151,60 @@ export default function CourierSettings() {
                   thumbColor={navSound ? "#EE5A24" : "#7C7160"}
                 />
               </View>
+              <View className="flex-row items-center gap-3.5 border-b border-night-borderAlt px-4 py-4">
+                <View className="min-w-0 flex-1">
+                  <Text className="text-[16px] font-bold text-cloud">Langue</Text>
+                  <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
+                    Voix système hors ligne
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() =>
+                    setNavLanguage(navLanguage.startsWith("en") ? "fr-FR" : "en-US")
+                  }
+                  className="rounded-full bg-night-well px-3 py-1.5 active:opacity-80"
+                >
+                  <Text className="text-[14px] font-extrabold text-amber">
+                    {navLanguage.startsWith("en") ? "EN" : "FR"}
+                  </Text>
+                </Pressable>
+              </View>
+              <Pressable
+                onPress={() => {
+                  if (!availableVoices.length) {
+                    Alert.alert(
+                      "Voix",
+                      "Aucune voix système trouvée pour cette langue."
+                    );
+                    return;
+                  }
+                  const labels = availableVoices.map((v) => v.name);
+                  Alert.alert("Voix de navigation", "Choisis une voix système", [
+                    ...availableVoices.slice(0, 6).map((v) => ({
+                      text: v.name,
+                      onPress: () => {
+                        setNavVoiceId(v.identifier);
+                        previewVoice();
+                      },
+                    })),
+                    { text: "Aperçu", onPress: previewVoice },
+                    { text: "Annuler", style: "cancel" },
+                  ]);
+                  void labels;
+                }}
+                className="flex-row items-center justify-between px-4 py-4 active:bg-night-cardAlt"
+              >
+                <View className="min-w-0 flex-1 pr-3">
+                  <Text className="text-[16px] font-bold text-cloud">
+                    Voix
+                  </Text>
+                  <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
+                    {availableVoices.find((v) => v.identifier === navVoiceId)
+                      ?.name || "Automatique (meilleure voix OS)"}
+                  </Text>
+                </View>
+                <ChevronRight color="#7C7160" />
+              </Pressable>
             </View>
           </View>
 
@@ -159,14 +222,14 @@ export default function CourierSettings() {
                   <MapPin size={18} color="#F79256" />
                 </View>
                 <View className="min-w-0 flex-1">
-                  <Text className="text-[15px] font-bold text-cloud">
+                  <Text className="text-[16px] font-bold text-cloud">
                     App de navigation
                   </Text>
-                  <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+                  <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                     Itinéraires vers resto et client
                   </Text>
                 </View>
-                <Text className="mr-1 text-[13px] font-semibold text-cloud-muted">
+                <Text className="mr-1 text-[15px] font-semibold text-cloud-muted">
                   {navigation ? "Ouvrir" : "—"}
                 </Text>
                 <ChevronRight color="#7C7160" />
@@ -184,7 +247,7 @@ export default function CourierSettings() {
                 onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}
                 className="flex-row items-center justify-between border-b border-night-borderAlt px-4 py-4 active:bg-night-cardAlt"
               >
-                <Text className="text-[15px] font-bold text-cloud">
+                <Text className="text-[16px] font-bold text-cloud">
                   Politique de confidentialité
                 </Text>
                 <ChevronRight color="#7C7160" />
@@ -193,7 +256,7 @@ export default function CourierSettings() {
                 onPress={deleteAccount}
                 className="flex-row items-center justify-between px-4 py-4 active:bg-night-cardAlt"
               >
-                <Text className="text-[15px] font-bold text-red-400">
+                <Text className="text-[16px] font-bold text-red-400">
                   Supprimer mon compte
                 </Text>
                 <ChevronRight color="#7C7160" />
@@ -203,7 +266,7 @@ export default function CourierSettings() {
 
           <Button label="Se déconnecter" onPress={logout} variant="nightOutline" />
 
-          <Text className="text-center text-[12px] font-medium text-cloud-faint">
+          <Text className="text-center text-[14px] font-medium text-cloud-faint">
             {APP_VERSION_LABEL}
           </Text>
         </ScrollView>

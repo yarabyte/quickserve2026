@@ -127,7 +127,7 @@ export default function Splash() {
             <Text className="text-[34px] font-extrabold tracking-tight text-white">
               {APP_DISPLAY_NAME}
             </Text>
-            <Text className="mt-2 text-[15px] font-semibold text-white/80">
+            <Text className="mt-2 text-[16px] font-semibold text-white/80">
               {SPLASH_IMAGES[index].label} · livré chaud
             </Text>
           </Animated.View>

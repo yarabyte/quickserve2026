@@ -25,6 +25,7 @@ const DEFAULT_TOP_PADDING = 110;
 const DEFAULT_BOTTOM_PADDING = 80;
 const CLOSE_POINTS_M = 150;
 const FIT_DURATION_MS = 800;
+const FOLLOW_THROTTLE_MS = 400;
 
 // OpenFreeMap: free vector tiles, commercial use allowed, no API key.
 const MAP_STYLES = {
@@ -57,6 +58,7 @@ export function CourierMap({
   const dark = tone === "dark";
   const cameraRef = useRef<CameraRef>(null);
   const ready = useRef(false);
+  const lastFollowAt = useRef(0);
   const [following, setFollowing] = useState(true);
 
   const target = showCourier && usable(courier) ? courier : null;
@@ -87,35 +89,66 @@ export function CourierMap({
     []
   );
 
-  const fit = useCallback(() => {
-    const camera = cameraRef.current;
-    if (!camera || !ready.current) return;
-    const a = target ?? there;
-    if (!a) return;
-    const b = target && there ? there : null;
-    if (!b || distanceMeters(a, b) < CLOSE_POINTS_M) {
-      camera.easeTo({
-        center: [a.lng, a.lat],
-        zoom: b ? 17 : 16,
-        padding,
-        duration: FIT_DURATION_MS,
-      });
-      return;
-    }
-    camera.fitBounds(
-      [
-        Math.min(a.lng, b.lng),
-        Math.min(a.lat, b.lat),
-        Math.max(a.lng, b.lng),
-        Math.max(a.lat, b.lat),
-      ],
-      { padding, duration: FIT_DURATION_MS }
-    );
-  }, [target?.lat, target?.lng, there?.lat, there?.lng, padding]);
+  const fit = useCallback(
+    (center?: LatLng | null) => {
+      const camera = cameraRef.current;
+      if (!camera || !ready.current) return;
+      const a = center ?? smooth?.position ?? target ?? there;
+      if (!a) return;
+      const b = (smooth?.position ?? target) && there ? there : null;
+      if (!b || distanceMeters(a, b) < CLOSE_POINTS_M) {
+        camera.easeTo({
+          center: [a.lng, a.lat],
+          zoom: b ? 17 : 16,
+          padding,
+          duration: FIT_DURATION_MS,
+        });
+        return;
+      }
+      camera.fitBounds(
+        [
+          Math.min(a.lng, b.lng),
+          Math.min(a.lat, b.lat),
+          Math.max(a.lng, b.lng),
+          Math.max(a.lat, b.lat),
+        ],
+        { padding, duration: FIT_DURATION_MS }
+      );
+    },
+    [
+      padding,
+      smooth?.position?.lat,
+      smooth?.position?.lng,
+      target?.lat,
+      target?.lng,
+      there?.lat,
+      there?.lng,
+    ]
+  );
 
   useEffect(() => {
     if (following) fit();
   }, [following, fit]);
+
+  // Continuous follow on the smoothed marker, throttled to avoid camera thrash.
+  useEffect(() => {
+    if (!following || !smooth) return;
+    const now = Date.now();
+    if (now - lastFollowAt.current < FOLLOW_THROTTLE_MS) return;
+    lastFollowAt.current = now;
+    const camera = cameraRef.current;
+    if (!camera || !ready.current) return;
+    camera.easeTo({
+      center: [smooth.position.lng, smooth.position.lat],
+      duration: FOLLOW_THROTTLE_MS,
+      padding,
+    });
+  }, [
+    following,
+    padding,
+    smooth?.position.lat,
+    smooth?.position.lng,
+  ]);
 
   const trailShape = useMemo<FeatureCollection>(() => {
     if (!smooth) return EMPTY;
@@ -214,7 +247,7 @@ export function CourierMap({
       ) : null}
       <Text
         pointerEvents="none"
-        className={`absolute bottom-8 left-3 right-24 text-[10px] font-semibold ${
+        className={`absolute bottom-8 left-3 right-24 text-[12px] font-semibold ${
           dark ? "text-white" : "text-ink"
         }`}
         style={dark ? styles.attributionDark : styles.attributionLight}

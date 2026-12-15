@@ -1,7 +1,12 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import {
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CourierTabBar } from "@/components/CourierTabBar";
 import { Bike, Clock, MapPin } from "@/components/icons";
@@ -31,6 +36,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 function tripLabel(status: LocalTrip["status"]) {
   if (status === "completed") return "Terminée";
   if (status === "cancelled") return "Annulée";
+  if (status === "active") return "En cours";
   return "Échec";
 }
 
@@ -38,20 +44,37 @@ export default function CourierTrips() {
   const {
     incomingOffer,
     availableOrders,
+    serverActiveTrips,
     mission,
     trips,
     acceptOffer,
     claimAvailableOrder,
     actionBusy,
+    refreshAll,
   } = useCourierSession();
   const [filter, setFilter] = useState<Filter>("all");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshAll();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshAll]);
 
   const history = useMemo(() => {
-    if (filter === "all" || filter === "available") return trips;
+    if (filter === "available") return [];
     if (filter === "failed") {
-      return trips.filter((t) => t.status === "failed" || t.status === "cancelled");
+      return trips.filter(
+        (t) => t.status === "failed" || t.status === "cancelled"
+      );
     }
-    return trips.filter((t) => t.status === filter);
+    if (filter === "completed") {
+      return trips.filter((t) => t.status === "completed");
+    }
+    return trips.filter((t) => t.status !== "active");
   }, [filter, trips]);
 
   const showAvailable = filter === "all" || filter === "available";
@@ -63,6 +86,13 @@ export default function CourierTrips() {
       ? "/(courier)/dropoff"
       : null;
 
+  const empty =
+    !incomingOffer &&
+    !mission &&
+    availableOrders.length === 0 &&
+    serverActiveTrips.length === 0 &&
+    history.length === 0;
+
   return (
     <View className="flex-1 bg-night-bg">
       <SafeAreaView className="flex-1" edges={["top"]}>
@@ -70,8 +100,10 @@ export default function CourierTrips() {
           <Text className="text-[24px] font-extrabold tracking-tight text-cloud">
             Courses
           </Text>
-          <Text className="mt-0.5 text-[13px] font-medium text-cloud-muted">
-            {incomingOffer || mission ? "1 en cours · " : ""}
+          <Text className="mt-0.5 text-[15px] font-medium text-cloud-muted">
+            {incomingOffer || mission || serverActiveTrips.length
+              ? "1 en cours · "
+              : ""}
             {doneCount} terminée{doneCount > 1 ? "s" : ""}
           </Text>
 
@@ -97,6 +129,13 @@ export default function CourierTrips() {
           className="flex-1 px-[22px]"
           contentContainerStyle={{ paddingBottom: 24, gap: 12 }}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void onRefresh()}
+              tintColor="#EE5A24"
+            />
+          }
         >
           {showAvailable && availableOrders.length ? (
             <>
@@ -120,7 +159,7 @@ export default function CourierTrips() {
 
           {showAvailable && incomingOffer && !mission ? (
             <AvailableTripCard
-              fare={incomingOffer.fare}
+              fare={incomingOffer.fare ?? incomingOffer.estEarningsXaf}
               pickup={incomingOffer.pickupName || "Restaurant"}
               pickupDistance={incomingOffer.pickupDistanceM}
               dropoff={incomingOffer.dropoffAddress || "Client"}
@@ -143,13 +182,13 @@ export default function CourierTrips() {
                 end={{ x: 1, y: 1 }}
                 style={{ paddingHorizontal: 20, paddingVertical: 20 }}
               >
-                <Text className="text-[11px] font-extrabold tracking-wide text-success">
+                <Text className="text-[13px] font-extrabold tracking-wide text-success">
                   MISSION · {mission.status.toUpperCase()}
                 </Text>
-                <Text className="mt-2 text-[17px] font-extrabold text-cloud">
+                <Text className="mt-2 text-[18px] font-extrabold text-cloud">
                   {incomingOffer?.pickupName || "Course en cours"}
                 </Text>
-                <Text className="mt-1 text-[13px] font-medium text-cloud-muted">
+                <Text className="mt-1 text-[15px] font-medium text-cloud-muted">
                   {incomingOffer?.dropoffAddress || "Reprendre la navigation"}
                 </Text>
                 <Button
@@ -163,6 +202,12 @@ export default function CourierTrips() {
             </View>
           ) : null}
 
+          {showAvailable &&
+            !mission &&
+            serverActiveTrips.map((trip) => (
+              <TripCard key={`active-${trip.id}`} trip={trip} />
+            ))}
+
           {showHistory ? (
             <>
               {filter === "all" && history.length > 0 ? (
@@ -173,15 +218,12 @@ export default function CourierTrips() {
               {history.map((trip) => (
                 <TripCard key={trip.id} trip={trip} />
               ))}
-              {history.length === 0 &&
-              !incomingOffer &&
-              !mission &&
-              availableOrders.length === 0 ? (
+              {empty ? (
                 <EmptyState
                   tone="night"
                   icon={<Bike size={26} color="#EE5A24" />}
                   title="Pas encore de courses"
-                  subtitle="Passe en ligne pour recevoir des offres. L’historique de cet appareil s’affichera ici — l’API n’expose pas de liste de missions."
+                  subtitle="Passe en ligne pour recevoir des offres. Tes courses synchronisées s’affichent ici."
                 />
               ) : null}
             </>
@@ -227,7 +269,7 @@ function AvailableTripCard({
       >
         <View className="mb-4 flex-row items-center justify-between">
           <View className="rounded-full bg-brand px-3 py-1.5">
-            <Text className="text-[11px] font-extrabold tracking-wide text-white">
+            <Text className="text-[13px] font-extrabold tracking-wide text-white">
               À PRENDRE
             </Text>
           </View>
@@ -246,15 +288,15 @@ function AvailableTripCard({
             <View className="h-2.5 w-2.5 rounded-[3px] bg-cloud" />
           </View>
           <View className="min-w-0 flex-1">
-            <Text className="text-[15px] font-extrabold text-cloud">{pickup}</Text>
-            <Text className="mt-1 text-[12px] font-medium text-cloud-muted">
+            <Text className="text-[16px] font-extrabold text-cloud">{pickup}</Text>
+            <Text className="mt-1 text-[14px] font-medium text-cloud-muted">
               Récupération
               {pickupDistance != null ? ` · ${formatDistanceM(pickupDistance)}` : ""}
             </Text>
-            <Text className="mt-3.5 text-[15px] font-extrabold text-cloud">
+            <Text className="mt-3.5 text-[16px] font-extrabold text-cloud">
               {dropoff}
             </Text>
-            <Text className="mt-1 text-[12px] font-medium text-cloud-muted">
+            <Text className="mt-1 text-[14px] font-medium text-cloud-muted">
               Livraison
               {dropoffDistance != null
                 ? ` · ${formatDistanceM(dropoffDistance)}`
@@ -266,7 +308,7 @@ function AvailableTripCard({
         {eta != null ? (
           <View className="mb-5 flex-row items-center gap-1.5">
             <Clock size={14} color="#A99C89" />
-            <Text className="text-[13px] font-semibold text-cloud-muted">
+            <Text className="text-[15px] font-semibold text-cloud-muted">
               ≈ {eta} min
             </Text>
           </View>
@@ -297,6 +339,7 @@ function AvailableTripCard({
 
 function TripCard({ trip }: { trip: LocalTrip }) {
   const done = trip.status === "completed";
+  const active = trip.status === "active";
   return (
     <View
       className="overflow-hidden rounded-[20px] border border-night-border bg-night-card p-3.5"
@@ -309,30 +352,36 @@ function TripCard({ trip }: { trip: LocalTrip }) {
         <View className="min-w-0 flex-1 justify-center">
           <View
             className={`mb-1.5 self-start rounded-full px-2 py-0.5 ${
-              done ? "bg-success/20" : "bg-night-well"
+              done ? "bg-success/20" : active ? "bg-brand/20" : "bg-night-well"
             }`}
           >
             <Text
-              className={`text-[10px] font-extrabold ${
-                done ? "text-success" : "text-cloud-muted"
+              className={`text-[12px] font-extrabold ${
+                done
+                  ? "text-success"
+                  : active
+                    ? "text-brand"
+                    : "text-cloud-muted"
               }`}
             >
-              {tripLabel(trip.status)}
+              {trip.orderStatus
+                ? orderStatusLabel(trip.orderStatus)
+                : tripLabel(trip.status)}
             </Text>
           </View>
-          <Text className="text-[15px] font-extrabold text-cloud">
+          <Text className="text-[16px] font-extrabold text-cloud">
             {trip.restaurantName}
           </Text>
           {trip.address ? (
-            <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+            <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
               {trip.address}
             </Text>
           ) : null}
           <View className="mt-2 flex-row items-center justify-between">
-            <Text className="text-[15px] font-extrabold text-brand">
+            <Text className="text-[16px] font-extrabold text-brand">
               {trip.fare != null ? formatPrice(trip.fare) : "—"}
             </Text>
-            <Text className="text-[11px] font-semibold text-cloud-faint">
+            <Text className="text-[13px] font-semibold text-cloud-faint">
               {new Date(trip.endedAt).toLocaleDateString("fr-FR", {
                 day: "numeric",
                 month: "short",

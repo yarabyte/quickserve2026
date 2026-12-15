@@ -9,7 +9,7 @@ The same repo produces **two products**:
 | **Quick Serve** (`consumer`, default) | Clients and restaurants | `npm start` or `npm run start:consumer` |
 | **Quick Serve Coursier** (`courier`) | Couriers only | `npm run start:courier` |
 
-They use different display names, URL schemes, and bundle IDs (`com.quickserve.app` vs `com.quickserve.courier`). Sessions are stored under separate keys so the two apps do not share a login. A client or restaurant account cannot enter the courier app (and vice versa).
+They use different display names, URL schemes, and bundle IDs (`com.hrskills.quickserve` vs `com.hrskills.quickservecourier`). Sessions are stored under separate keys so the two apps do not share a login. A client or restaurant account cannot enter the courier app (and vice versa).
 
 Use `--clear` (already in the courier scripts) when switching variant so Metro picks up `EXPO_PUBLIC_APP_VARIANT`.
 

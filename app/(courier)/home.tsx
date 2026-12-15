@@ -1,11 +1,13 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import * as Location from "expo-location";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
   Easing,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -125,6 +127,25 @@ export default function CourierHome() {
 
   const toggleOnline = async () => {
     if (shiftBusy) return;
+    if (!online) {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert(
+          "GPS requis",
+          "Active la localisation pour passer en ligne et recevoir des courses.",
+          [
+            { text: "Plus tard", style: "cancel" },
+            {
+              text: "Réglages",
+              onPress: () => {
+                void Linking.openSettings().catch(() => {});
+              },
+            },
+          ]
+        );
+        return;
+      }
+    }
     const zoneId = zone?.zone_id;
     if (!online && !zoneId) {
       Alert.alert(
@@ -259,7 +280,7 @@ export default function CourierHome() {
                 />
               ) : (
                 <View className="flex-1 items-center justify-center bg-night-well">
-                  <Text className="text-[18px] font-extrabold text-brand">
+                  <Text className="text-[19px] font-extrabold text-brand">
                     {(profile.name.trim()[0] || "L").toUpperCase()}
                   </Text>
                 </View>
@@ -276,14 +297,14 @@ export default function CourierHome() {
             <View className="mt-1 flex-row flex-wrap items-center gap-x-2 gap-y-1">
               <View className="flex-row items-center gap-1">
                 <Bike size={13} color="#A99C89" />
-                <Text className="text-[12px] font-medium text-cloud-muted">
+                <Text className="text-[14px] font-medium text-cloud-muted">
                   {vehicleLabel(vehicle)}
                 </Text>
               </View>
               <View className="h-1 w-1 rounded-full bg-night-border" />
               <View className="flex-row items-center gap-1">
                 <MapPin size={12} color="#A99C89" />
-                <Text className="text-[12px] font-medium text-cloud-muted">
+                <Text className="text-[14px] font-medium text-cloud-muted">
                   {zone?.name || zone?.city || "Zone à détecter"}
                 </Text>
               </View>
@@ -304,10 +325,10 @@ export default function CourierHome() {
         >
           {availableOrders.length === 0 ? (
             <View className="mb-3.5 rounded-[18px] border border-amber/40 bg-amber/15 px-4 py-3">
-              <Text className="text-[14px] font-extrabold text-amber">
+              <Text className="text-[16px] font-extrabold text-amber">
                 Pas de course à récupérer
               </Text>
-              <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+              <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                 {dispatchHint ||
                   "Les commandes terminées ou déjà prises n’apparaissent plus ici."}
               </Text>
@@ -316,16 +337,16 @@ export default function CourierHome() {
 
           {rest && (rest.state === "recovery" || rest.state === "paused" || rest.pause_after_ride) ? (
             <View className="mb-3.5 rounded-[18px] border border-amber/40 bg-amber/15 px-4 py-3">
-              <Text className="text-[14px] font-extrabold text-amber">
+              <Text className="text-[16px] font-extrabold text-amber">
                 {rest.message?.title ||
                   (rest.state === "recovery" ? "Repos en cours" : "Pause")}
               </Text>
-              <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+              <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                 {rest.message?.body ||
                   "Aucune pénalité sur ton classement, tes offres ou tes gains."}
               </Text>
               {rest.rest_until ? (
-                <Text className="mt-1 text-[12px] font-semibold text-cloud">
+                <Text className="mt-1 text-[14px] font-semibold text-cloud">
                   Jusqu’à{" "}
                   {new Date(rest.rest_until).toLocaleTimeString("fr-FR", {
                     hour: "2-digit",
@@ -350,7 +371,7 @@ export default function CourierHome() {
                   }}
                   className="mt-3 self-start rounded-full bg-amber px-3 py-2 active:opacity-80"
                 >
-                  <Text className="text-[13px] font-extrabold text-ink">
+                  <Text className="text-[15px] font-extrabold text-ink">
                     Je me sens bien
                   </Text>
                 </Pressable>
@@ -369,7 +390,7 @@ export default function CourierHome() {
                   }}
                   className="mt-3 self-start rounded-full bg-amber px-3 py-2 active:opacity-80"
                 >
-                  <Text className="text-[13px] font-extrabold text-ink">
+                  <Text className="text-[15px] font-extrabold text-ink">
                     Reprendre
                   </Text>
                 </Pressable>
@@ -379,10 +400,10 @@ export default function CourierHome() {
 
           {online && rest?.state !== "recovery" && rest?.state !== "paused" ? (
             <View className="mb-3.5 rounded-[18px] border border-night-border bg-night-card px-4 py-3">
-              <Text className="text-[14px] font-extrabold text-cloud">
+              <Text className="text-[16px] font-extrabold text-cloud">
                 Pause volontaire
               </Text>
-              <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+              <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                 {mission
                   ? "Elle commencera à la fin de cette course. Aucune pénalité."
                   : "Aucune pénalité. Tu reprends quand tu es prêt."}
@@ -406,7 +427,7 @@ export default function CourierHome() {
                     }}
                     className="rounded-full border border-night-border px-3 py-2 active:opacity-80"
                   >
-                    <Text className="text-[13px] font-extrabold text-cloud">
+                    <Text className="text-[15px] font-extrabold text-cloud">
                       {minutes} min
                     </Text>
                   </Pressable>
@@ -420,12 +441,12 @@ export default function CourierHome() {
               onPress={() => router.push("/(courier)/kyc")}
               className="mb-3.5 rounded-[18px] border border-brand/40 bg-brand/15 px-4 py-3 active:opacity-90"
             >
-              <Text className="text-[14px] font-extrabold text-brand">
+              <Text className="text-[16px] font-extrabold text-brand">
                 {kycStatus === "submitted"
                   ? "Dossier KYC en revue"
                   : "Compléter mon KYC"}
               </Text>
-              <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+              <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                 {__DEV__
                   ? "Mode test : tu peux quand même récupérer toutes les commandes ci-dessous."
                   : kycStatus === "submitted"
@@ -441,10 +462,10 @@ export default function CourierHome() {
               onPress={() => router.push(resumeHref)}
               className="mb-3.5 rounded-[18px] border border-success/40 bg-success/15 px-4 py-3 active:opacity-90"
             >
-              <Text className="text-[14px] font-extrabold text-success">
+              <Text className="text-[16px] font-extrabold text-success">
                 Course en cours
               </Text>
-              <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+              <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                 {incomingOffer?.pickupName || "Mission"} · {mission.status} · Reprendre
               </Text>
             </Pressable>
@@ -453,10 +474,10 @@ export default function CourierHome() {
               onPress={() => router.push("/(courier)/offer")}
               className="mb-3.5 rounded-[18px] border border-amber/40 bg-amber/15 px-4 py-3 active:opacity-90"
             >
-              <Text className="text-[14px] font-extrabold text-amber">
+              <Text className="text-[16px] font-extrabold text-amber">
                 Offre en attente
               </Text>
-              <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+              <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                 {incomingOffer.pickupName || "Nouvelle course"}
                 {incomingOffer.fare != null
                   ? ` · ${formatPrice(incomingOffer.fare)}`
@@ -467,7 +488,7 @@ export default function CourierHome() {
 
           {availableOrders.length ? (
             <View className="mb-3.5 gap-2.5">
-              <Text className="text-[13px] font-extrabold tracking-wide text-cloud-muted">
+              <Text className="text-[15px] font-extrabold tracking-wide text-cloud-muted">
                 PRÊTES À RÉCUPÉRER
               </Text>
               {availableOrders.map((order) => (
@@ -477,16 +498,16 @@ export default function CourierHome() {
                 >
                   <View className="flex-row items-start justify-between gap-3">
                     <View className="min-w-0 flex-1">
-                      <Text className="text-[15px] font-extrabold text-cloud">
+                      <Text className="text-[16px] font-extrabold text-cloud">
                         {shortOrderNumber(order.id)}
                       </Text>
-                      <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+                      <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                         {orderStatusLabel(order.status)}
                         {order.item_count ? ` · ${order.item_count} art.` : ""}
                       </Text>
                     </View>
                     {order.total_charged != null ? (
-                      <Text className="text-[14px] font-extrabold text-brand">
+                      <Text className="text-[16px] font-extrabold text-brand">
                         {formatPrice(order.total_charged)}
                       </Text>
                     ) : null}
@@ -526,7 +547,7 @@ export default function CourierHome() {
               style={{ padding: 22 }}
             >
               <View className="mb-3 self-start rounded-full bg-white/15 px-2.5 py-1">
-                <Text className="text-[11px] font-extrabold tracking-wide text-white">
+                <Text className="text-[13px] font-extrabold tracking-wide text-white">
                   {online ? "STATUT ACTIF" : "EN PAUSE"}
                 </Text>
               </View>
@@ -554,11 +575,11 @@ export default function CourierHome() {
                         }`}
                       />
                     </View>
-                    <Text className="text-[19px] font-extrabold text-white">
+                    <Text className="text-[20px] font-extrabold text-white">
                       {online ? "Vous êtes en ligne" : "Vous êtes hors ligne"}
                     </Text>
                   </View>
-                  <Text className="mt-2 text-[13px] font-semibold leading-[1.35] text-white/80">
+                  <Text className="mt-2 text-[15px] font-semibold leading-[1.35] text-white/80">
                     {online
                       ? mission
                         ? "Mission en cours — tes pings GPS sont actifs."
@@ -590,7 +611,7 @@ export default function CourierHome() {
               <Text className="text-[22px] font-extrabold text-cloud">
                 {completedCount}
               </Text>
-              <Text className="mt-0.5 text-[11px] font-semibold text-cloud-muted">
+              <Text className="mt-0.5 text-[13px] font-semibold text-cloud-muted">
                 Courses
               </Text>
             </Pressable>
@@ -602,10 +623,10 @@ export default function CourierHome() {
               <View className="mb-2 h-8 w-8 items-center justify-center rounded-[10px] bg-night-wellBrand">
                 <TrendingUp size={15} color="#EE5A24" strokeWidth={2.4} />
               </View>
-              <Text className="text-[16px] font-extrabold text-brand">
+              <Text className="text-[17px] font-extrabold text-brand">
                 {formatPrice(gains)}
               </Text>
-              <Text className="mt-0.5 text-[11px] font-semibold text-cloud-muted">
+              <Text className="mt-0.5 text-[13px] font-semibold text-cloud-muted">
                 Gains
               </Text>
             </Pressable>
@@ -616,10 +637,10 @@ export default function CourierHome() {
               <View className="mb-2 h-8 w-8 items-center justify-center rounded-[10px] bg-night-well">
                 <Clock size={15} color="#A99C89" />
               </View>
-              <Text className="text-[18px] font-extrabold text-cloud">
+              <Text className="text-[19px] font-extrabold text-cloud">
                 {onlineLabel}
               </Text>
-              <Text className="mt-0.5 text-[11px] font-semibold text-cloud-muted">
+              <Text className="mt-0.5 text-[13px] font-semibold text-cloud-muted">
                 En ligne
               </Text>
             </View>
@@ -632,10 +653,10 @@ export default function CourierHome() {
             >
               <View className="mb-3 flex-row items-start justify-between">
                 <View>
-                  <Text className="text-[15px] font-extrabold text-cloud">
+                  <Text className="text-[16px] font-extrabold text-cloud">
                     Encours espèces
                   </Text>
-                  <Text className="mt-0.5 text-[12px] font-medium text-cloud-muted">
+                  <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
                     {formatPrice(cash.cash_balance)} / plafond{" "}
                     {formatPrice(cash.ceiling)}
                   </Text>
@@ -650,7 +671,7 @@ export default function CourierHome() {
                   }`}
                 >
                   <Text
-                    className={`text-[12px] font-extrabold ${
+                    className={`text-[14px] font-extrabold ${
                       cash.level === "blocked"
                         ? "text-red-400"
                         : cash.level === "warning"
@@ -674,11 +695,11 @@ export default function CourierHome() {
                   style={{ width: `${ceilingPct}%`, height: "100%", borderRadius: 999 }}
                 />
               </View>
-              <Text className="mt-3 text-[13px] font-semibold text-cloud-muted">
+              <Text className="mt-3 text-[15px] font-semibold text-cloud-muted">
                 {cashLevelLabel(cash.level)} · restant {formatPrice(cash.remaining)}
               </Text>
               {cash.level === "warning" || cash.level === "blocked" ? (
-                <Text className="mt-1 text-[12px] font-medium text-amber">
+                <Text className="mt-1 text-[14px] font-medium text-amber">
                   {cash.level === "blocked"
                     ? "Plafond atteint. Déclare une remise dans Gains avant de nouvelles courses en espèces."
                     : "Remets tes espèces avant le plafond. La course en cours n’est pas coupée."}
@@ -692,14 +713,14 @@ export default function CourierHome() {
             style={styles.cardShadow}
           >
             <View className="mb-1.5 self-start rounded-full bg-night-well px-2.5 py-1">
-              <Text className="text-[11px] font-extrabold tracking-wide text-cloud-muted">
+              <Text className="text-[13px] font-extrabold tracking-wide text-cloud-muted">
                 ZONE
               </Text>
             </View>
-            <Text className="text-[17px] font-extrabold text-cloud">
+            <Text className="text-[18px] font-extrabold text-cloud">
               {zone?.name || zone?.city || "Zone à détecter"}
             </Text>
-            <Text className="mt-1 text-[12px] font-medium text-cloud-muted">
+            <Text className="mt-1 text-[14px] font-medium text-cloud-muted">
               {testDispatch
                 ? "Mode test — zone Madagascar. Le shift n’ouvre que si le KYC serveur est validé."
                 : zone?.covered
@@ -709,20 +730,20 @@ export default function CourierHome() {
           </View>
 
           <View className="mb-1 mt-5 flex-row items-end justify-between">
-            <Text className="text-[16px] font-extrabold text-cloud">
+            <Text className="text-[17px] font-extrabold text-cloud">
               Dernières courses
             </Text>
             <Pressable
               onPress={() => router.push("/(courier)/trips")}
               className="active:opacity-70"
             >
-              <Text className="text-[13px] font-bold text-brand">Voir tout</Text>
+              <Text className="text-[15px] font-bold text-brand">Voir tout</Text>
             </Pressable>
           </View>
 
           <View className="mt-3 gap-2.5">
             {recentTrips.length === 0 ? (
-              <Text className="py-6 text-center text-[13px] font-medium text-cloud-muted">
+              <Text className="py-6 text-center text-[15px] font-medium text-cloud-muted">
                 Tes courses terminées apparaîtront ici.
               </Text>
             ) : (
@@ -738,20 +759,22 @@ export default function CourierHome() {
                   <View className="min-w-0 flex-1">
                     <Text
                       numberOfLines={1}
-                      className="text-[14px] font-extrabold text-cloud"
+                      className="text-[16px] font-extrabold text-cloud"
                     >
                       {trip.restaurantName}
                     </Text>
-                    <Text className="mt-0.5 text-[11px] font-medium text-cloud-muted">
+                    <Text className="mt-0.5 text-[13px] font-medium text-cloud-muted">
                       {trip.status === "completed"
                         ? "Terminée"
                         : trip.status === "cancelled"
                           ? "Annulée"
-                          : "Échec"}
+                          : trip.status === "active"
+                            ? "En cours"
+                            : "Échec"}
                     </Text>
                   </View>
                   {trip.fare != null ? (
-                    <Text className="text-[14px] font-extrabold text-brand">
+                    <Text className="text-[16px] font-extrabold text-brand">
                       {formatPrice(trip.fare)}
                     </Text>
                   ) : null}

@@ -161,17 +161,17 @@ export default function RestaurantScreen() {
   if (!restaurant) {
     return (
       <View className="flex-1 items-center justify-center bg-cream-bg px-8">
-        <Text className="mb-3 text-center text-[18px] font-extrabold text-ink">
+        <Text className="mb-3 text-center text-[19px] font-extrabold text-ink">
           Restaurant introuvable
         </Text>
-        <Text className="mb-6 text-center text-[14px] text-ink-muted">
+        <Text className="mb-6 text-center text-[16px] text-ink-muted">
           Ce restaurant n’est plus disponible dans la découverte.
         </Text>
         <Pressable
           onPress={() => router.back()}
           className="rounded-2xl bg-brand px-5 py-3 active:opacity-90"
         >
-          <Text className="text-[15px] font-bold text-white">Retour</Text>
+          <Text className="text-[16px] font-bold text-white">Retour</Text>
         </Pressable>
       </View>
     );
@@ -251,7 +251,7 @@ export default function RestaurantScreen() {
           <View className="px-[22px] pb-4 pt-6">
             {restaurant.promoBadge ? (
               <View className="mb-3 self-start rounded-full bg-brand-tint px-3 py-1">
-                <Text className="text-[11px] font-bold text-brand-dark">
+                <Text className="text-[13px] font-bold text-brand-dark">
                   {restaurant.promoBadge}
                 </Text>
               </View>
@@ -266,14 +266,14 @@ export default function RestaurantScreen() {
                 }
                 className="mt-2 self-start"
               >
-                <Text className="text-[13px] font-bold text-brand">
+                <Text className="text-[15px] font-bold text-brand">
                   Brochure PDF du menu
                 </Text>
               </Pressable>
             ) : null}
             {isClosed ? (
               <View className="mt-3 rounded-2xl bg-red-50 px-3.5 py-2.5">
-                <Text className="text-[13px] font-bold text-red-700">
+                <Text className="text-[15px] font-bold text-red-700">
                   Fermé — n’accepte pas de commande pour le moment
                 </Text>
               </View>
@@ -283,11 +283,11 @@ export default function RestaurantScreen() {
                 <StarBadge rating={restaurant.rating} variant="pill" />
               ) : null}
               {restaurant.ratingCountLabel ? (
-                <Text className="text-[14px] font-semibold text-ink-muted">
+                <Text className="text-[16px] font-semibold text-ink-muted">
                   ({restaurant.ratingCountLabel})
                 </Text>
               ) : null}
-              <Text className="text-[14px] font-semibold text-ink-muted">
+              <Text className="text-[16px] font-semibold text-ink-muted">
                 {restaurant.cuisine}
               </Text>
             </View>
@@ -303,12 +303,12 @@ export default function RestaurantScreen() {
                         : "#8C8279"
                     }
                   />
-                  <Text className="text-[11px] font-semibold text-ink-muted">
+                  <Text className="text-[13px] font-semibold text-ink-muted">
                     Livraison
                   </Text>
                 </View>
                 <Text
-                  className={`text-center text-[14px] font-extrabold ${
+                  className={`text-center text-[16px] font-extrabold ${
                     restaurant.deliveryFeeLabel && restaurant.deliveryFee === 0
                       ? "text-success"
                       : "text-ink"
@@ -320,9 +320,9 @@ export default function RestaurantScreen() {
               <View className="flex-1 rounded-2xl border border-cream-border bg-cream-card px-3 py-3" style={softShadow}>
                 <View className="mb-1.5 flex-row items-center justify-center gap-1">
                   <Clock size={13} color="#8C8279" />
-                  <Text className="text-[11px] font-semibold text-ink-muted">Temps</Text>
+                  <Text className="text-[13px] font-semibold text-ink-muted">Temps</Text>
                 </View>
-                <Text className="text-center text-[14px] font-extrabold text-ink">
+                <Text className="text-center text-[16px] font-extrabold text-ink">
                   {restaurant.etaMin > 0
                     ? restaurant.etaMin === restaurant.etaMax
                       ? `${restaurant.etaMin} min`
@@ -331,10 +331,10 @@ export default function RestaurantScreen() {
                 </Text>
               </View>
               <View className="flex-1 rounded-2xl border border-cream-border bg-cream-card px-3 py-3" style={softShadow}>
-                <Text className="mb-1.5 text-center text-[11px] font-semibold text-ink-muted">
+                <Text className="mb-1.5 text-center text-[13px] font-semibold text-ink-muted">
                   Min. commande
                 </Text>
-                <Text className="text-center text-[14px] font-extrabold text-ink">
+                <Text className="text-center text-[16px] font-extrabold text-ink">
                   {restaurant.minOrder} XAF
                 </Text>
               </View>
@@ -361,7 +361,7 @@ export default function RestaurantScreen() {
                     className="px-2"
                   >
                     <Text
-                      className={`pb-3 text-[15px] ${
+                      className={`pb-3 text-[16px] ${
                         active
                           ? "font-extrabold text-ink"
                           : "font-semibold text-ink-muted"
@@ -384,13 +384,13 @@ export default function RestaurantScreen() {
             {menuLoading ? (
               <View className="items-center py-16">
                 <ActivityIndicator color="#EE5A24" />
-                <Text className="mt-3 text-[13px] font-medium text-ink-muted">
+                <Text className="mt-3 text-[15px] font-medium text-ink-muted">
                   Chargement du menu…
                 </Text>
               </View>
             ) : null}
             {menuError && !menuLoading ? (
-              <Text className="py-8 text-center text-[14px] font-medium text-ink-muted">
+              <Text className="py-8 text-center text-[16px] font-medium text-ink-muted">
                 {menuError}
               </Text>
             ) : null}
@@ -408,17 +408,17 @@ export default function RestaurantScreen() {
                 >
                   <View className="min-w-0 flex-1 justify-between py-0.5">
                     <View>
-                      <Text className="text-[16px] font-extrabold tracking-tight text-ink">
+                      <Text className="text-[17px] font-extrabold tracking-tight text-ink">
                         {dish.name}
                       </Text>
                       <Text
                         numberOfLines={2}
-                        className="mt-1.5 text-[13px] leading-[1.45] text-ink-muted"
+                        className="mt-1.5 text-[15px] leading-[1.45] text-ink-muted"
                       >
                         {dish.description}
                       </Text>
                     </View>
-                    <Text className="mt-3 text-[16px] font-extrabold text-ink">
+                    <Text className="mt-3 text-[17px] font-extrabold text-ink">
                       {formatPrice(dish.price)}
                     </Text>
                   </View>
@@ -457,7 +457,7 @@ export default function RestaurantScreen() {
             ))
               : null}
             {!menuLoading && dishes.length === 0 && !menuError ? (
-              <Text className="py-12 text-center text-[14px] font-medium text-ink-muted">
+              <Text className="py-12 text-center text-[16px] font-medium text-ink-muted">
                 Aucun plat dans cette catégorie.
               </Text>
             ) : null}
@@ -474,7 +474,7 @@ export default function RestaurantScreen() {
               : Math.max(insets.bottom, 14),
           }}
         >
-          <Text className="mb-2 text-[12px] font-bold text-ink-muted">
+          <Text className="mb-2 text-[14px] font-bold text-ink-muted">
             CODE TABLE
           </Text>
           <View className="flex-row items-center gap-2">
@@ -487,23 +487,23 @@ export default function RestaurantScreen() {
               autoCapitalize="characters"
               placeholder="QR ou code"
               placeholderTextColor="#A79C8D"
-              className="h-11 flex-1 rounded-xl bg-cream-bg px-3 text-[14px] font-bold text-ink"
+              className="h-11 flex-1 rounded-xl bg-cream-bg px-3 text-[16px] font-bold text-ink"
             />
             <Pressable
               onPress={() => void openTableCode()}
               className="h-11 items-center justify-center rounded-xl bg-ink px-3"
             >
-              <Text className="text-[13px] font-bold text-white">Ouvrir</Text>
+              <Text className="text-[15px] font-bold text-white">Ouvrir</Text>
             </Pressable>
             <Pressable
               onPress={() => void shareTableCode()}
               className="h-11 items-center justify-center rounded-xl bg-brand px-3"
             >
-              <Text className="text-[13px] font-bold text-white">Créer</Text>
+              <Text className="text-[15px] font-bold text-white">Créer</Text>
             </Pressable>
           </View>
           {codeNote ? (
-            <Text className="mt-2 text-[12px] font-semibold text-ink-soft">
+            <Text className="mt-2 text-[14px] font-semibold text-ink-soft">
               {codeNote}
             </Text>
           ) : null}
@@ -521,14 +521,14 @@ export default function RestaurantScreen() {
             style={styles.cartShadow}
           >
             <View className="h-7 min-w-[28px] items-center justify-center rounded-full bg-brand px-2">
-              <Text className="text-[13px] font-extrabold text-white">
+              <Text className="text-[15px] font-extrabold text-white">
                 {cart.itemCount}
               </Text>
             </View>
-            <Text className="text-[16px] font-extrabold text-white">
+            <Text className="text-[17px] font-extrabold text-white">
               Voir le panier
             </Text>
-            <Text className="text-[15px] font-bold text-white">
+            <Text className="text-[16px] font-bold text-white">
               {formatPrice(cart.total)}
             </Text>
           </Pressable>
