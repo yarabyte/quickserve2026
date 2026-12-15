@@ -167,7 +167,8 @@ export function getDispatchNearby(lat: number, lng: number, radius = 8000) {
 export function runDispatchOfferWave(
   orderId: string,
   wave = 1,
-  missionId?: string
+  missionId?: string,
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<unknown>("/dispatch/offer", {
     method: "POST",
@@ -176,23 +177,36 @@ export function runDispatchOfferWave(
       wave,
       mission_id: missionId,
     },
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
   }).then(parseWave);
 }
 
-export async function dispatchUntilOffered(orderId: string) {
+/**
+ * `keyForStep(step)` (step = 1-based index of the wave call in this run, not
+ * the wave number: wave 3 can be called twice) lets the caller keep stable
+ * idempotency keys so a retry of "Terminé" does not start new waves.
+ */
+export async function dispatchUntilOffered(
+  orderId: string,
+  keyForStep?: (step: number) => string
+) {
+  let step = 0;
+  const run = (wave: number, missionId?: string) => {
+    step += 1;
+    return runDispatchOfferWave(orderId, wave, missionId, keyForStep?.(step));
+  };
   let missionId: string | undefined;
-  let last = await runDispatchOfferWave(orderId, 1);
+  let last = await run(1);
   missionId = last.mission_id;
   if (last.offers.length) return last;
   const second = last.next_wave ?? 2;
   if (second >= 2 && second <= 3) {
-    last = await runDispatchOfferWave(orderId, second, missionId);
+    last = await run(second, missionId);
     missionId = last.mission_id ?? missionId;
     if (last.offers.length) return last;
   }
   if ((last.next_wave ?? 0) === 3 || second < 3) {
-    last = await runDispatchOfferWave(orderId, 3, missionId);
+    last = await run(3, missionId);
   }
   return last;
 }

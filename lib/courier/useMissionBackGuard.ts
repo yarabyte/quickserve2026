@@ -1,36 +1,32 @@
-import { router } from "expo-router";
-import { useCallback, useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Alert, BackHandler } from "react-native";
 
+const HINT_INTERVAL_MS = 4000;
+
 /**
- * Blocks Android hardware back during an active mission.
- * iOS interactive pop is disabled via Stack.Screen gestureEnabled: false.
- * Overlay back should call `confirmLeaveMission`.
+ * Android hardware back does nothing during an active mission: the courier
+ * leaves the mission screen only when the server closes the mission. The first
+ * press explains why; presses right after it stay silent.
+ * iOS swipe-back is disabled with `gestureEnabled: false` in the courier
+ * layout, and `useMissionLock` brings the courier back if anything else
+ * navigates away.
  */
 export function useMissionBackGuard(enabled: boolean) {
-  const confirmLeaveMission = useCallback(() => {
-    Alert.alert(
-      "Quitter la navigation ?",
-      "La course reste active. Tu pourras la reprendre depuis l’accueil.",
-      [
-        { text: "Rester", style: "cancel" },
-        {
-          text: "Quitter",
-          style: "destructive",
-          onPress: () => router.replace("/(courier)/home"),
-        },
-      ]
-    );
-  }, []);
+  const lastHintAt = useRef(0);
 
   useEffect(() => {
     if (!enabled) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      confirmLeaveMission();
+      const now = Date.now();
+      if (now - lastHintAt.current > HINT_INTERVAL_MS) {
+        lastHintAt.current = now;
+        Alert.alert(
+          "Course en cours",
+          "Terminez la course pour quitter cet écran. En cas de problème, utilisez le bouton SOS."
+        );
+      }
       return true;
     });
     return () => sub.remove();
-  }, [confirmLeaveMission, enabled]);
-
-  return { confirmLeaveMission };
+  }, [enabled]);
 }

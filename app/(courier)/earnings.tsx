@@ -1,50 +1,75 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import {
-  Alert,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { CourierTabBar } from "@/components/CourierTabBar";
-import { Bike, Star, TrendingUp } from "@/components/icons";
+import { useCallback, useRef, useState } from "react";
+import { Alert, TextInput, View } from "react-native";
+import { CashGauge } from "@/components/courier/CashGauge";
+import { CourierScreen } from "@/components/courier/CourierScreen";
+import { ListRow } from "@/components/courier/ListRow";
+import { NoticeCard } from "@/components/courier/NoticeCard";
+import { SectionHeader } from "@/components/courier/SectionHeader";
+import { StatStrip } from "@/components/courier/StatStrip";
+import { Clock } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
+import { Text } from "@/components/ui/Text";
 import { getErrorMessage } from "@/context/AuthContext";
 import { useCourierSession } from "@/context/CourierSessionContext";
 import { ApiError } from "@/lib/api/client";
+import { courierTotals, localEarningsFromTrips } from "@/lib/courier/payout";
+import { parseRemittanceAmount } from "@/lib/courier/remittance";
+import { colors } from "@/lib/design/tokens";
 import { formatPrice } from "@/lib/format";
-import { localEarningsFromTrips } from "@/lib/courier/payout";
 
 export default function CourierEarnings() {
   const { cash, earnings, trips, refreshAll, declareRemittance } =
     useCourierSession();
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const remitting = useRef(false);
+
+  const load = useCallback(async () => {
+    try {
+      await refreshAll();
+    } finally {
+      setLoaded(true);
+    }
+  }, [refreshAll]);
 
   useFocusEffect(
     useCallback(() => {
-      void refreshAll();
-    }, [refreshAll])
+      void load();
+    }, [load])
   );
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load]);
+
+  // Whole francs only, never more than the cash the courier holds.
+  const parsed = parseRemittanceAmount(amount, cash?.cash_balance);
+  const valid = parsed.ok;
+  const amountError = parsed.ok ? null : parsed.error;
+
   const remit = async () => {
-    const n = Number(amount.replace(/\s/g, "").replace(",", "."));
-    if (!Number.isFinite(n) || n <= 0) {
-      Alert.alert("Montant", "Indique un montant supérieur à 0.");
+    if (remitting.current) return;
+    const check = parseRemittanceAmount(amount, cash?.cash_balance);
+    if (!check.ok) {
+      Alert.alert("Montant", check.error ?? "Saisissez un montant supérieur à 0.");
       return;
     }
+    remitting.current = true;
     setBusy(true);
     try {
-      await declareRemittance(Math.round(n));
+      await declareRemittance(check.amount);
       setAmount("");
       Alert.alert(
         "Remise déclarée",
-        "Le bureau doit confirmer le comptage. Ton solde ne baisse qu’après confirmation partenaire."
+        "Le bureau doit confirmer le comptage. Votre solde ne baisse qu’après confirmation du partenaire."
       );
     } catch (err) {
       if (err instanceof ApiError) {
@@ -56,204 +81,124 @@ export default function CourierEarnings() {
           Alert.alert(
             "Solde insuffisant",
             err.problem.userMessage ||
-              "Tu ne peux pas remettre plus que ton encours espèces."
+              "Vous ne pouvez pas remettre plus que vos espèces en main."
           );
           return;
         }
       }
       Alert.alert("Erreur", getErrorMessage(err));
     } finally {
+      remitting.current = false;
       setBusy(false);
     }
   };
 
   const local = localEarningsFromTrips(trips);
   const completed = local.courses;
-  const gains = (earnings?.delivered_total ?? 0) + local.gains;
-  const cashHeld =
-    (earnings?.cash_balance ?? cash?.cash_balance ?? 0) + local.cash;
+  const { gains } = courierTotals({ earnings, cash, trips });
+  const unavailable = loaded && !refreshing && !earnings && !cash;
 
   return (
-    <View className="flex-1 bg-night-bg">
-      <SafeAreaView className="flex-1" edges={["top"]}>
-        <View className="px-[22px] pb-4 pt-1.5">
-          <Text className="text-[24px] font-extrabold tracking-tight text-cloud">
-            Gains
-          </Text>
-          <Text className="mt-1 text-[15px] font-medium text-cloud-muted">
-            Livraison + pourboire des courses terminées, y compris en test
-          </Text>
-        </View>
-
-        <ScrollView
-          className="flex-1"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{
-            paddingHorizontal: 22,
-            paddingBottom: 20,
-            gap: 16,
-          }}
-        >
-          <View style={styles.heroShadow} className="overflow-hidden rounded-[22px]">
-            <LinearGradient
-              colors={["#F06A38", "#EE5A24", "#C9410F"]}
-              locations={[0, 0.45, 1]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{ padding: 22 }}
-            >
-              <Text className="text-[15px] font-bold text-white/80">
-                Gains cumulés
-              </Text>
-              <Text className="mt-1.5 text-[40px] font-extrabold tracking-tight text-white">
-                {formatPrice(gains)}
-              </Text>
-              <View className="mt-3.5 flex-row items-center gap-1.5 self-start rounded-full bg-white/20 px-3 py-1.5">
-                <TrendingUp size={13} color="#fff" />
-                <Text className="text-[14px] font-extrabold text-white">
-                  {earnings?.currency || "XAF"}
-                  {local.tips > 0
-                    ? ` · dont ${formatPrice(local.tips)} pourboire`
-                    : " · livraisons terminées"}
-                </Text>
-              </View>
-            </LinearGradient>
-          </View>
-
-          <View>
-            <Text className="mb-3 text-[15px] font-bold tracking-wide text-cloud-muted">
-              ESPÈCES
-            </Text>
-            <View
-              className="overflow-hidden rounded-[20px] border border-night-border bg-night-card"
-              style={styles.cardShadow}
-            >
-              <Row
-                icon={Bike}
-                label="Encours à remettre"
-                sub={
-                  cash
-                    ? `Plafond ${formatPrice(cash.ceiling)} · ${cash.level}`
-                    : "Solde cash du livreur"
-                }
-                amount={formatPrice(cashHeld)}
-              />
-              <Row
-                icon={Star}
-                label="Pourboires"
-                sub="Inclus dans tes gains quand le client a coché un tip"
-                amount={formatPrice(local.tips)}
-              />
-              <Row
-                icon={Star}
-                label="En attente de confirmation"
-                sub="Remises déclarées, pas encore comptées"
-                amount={
-                  earnings
-                    ? formatPrice(earnings.upcoming_remittances)
-                    : "—"
-                }
-                last
-              />
-            </View>
-          </View>
-
-          <View
-            className="rounded-[20px] border border-night-border bg-night-card p-4"
-            style={styles.cardShadow}
-          >
-            <Text className="text-[16px] font-extrabold text-cloud">
-              Déclarer une remise
-            </Text>
-            <Text className="mt-1 text-[14px] font-medium text-cloud-muted">
-              Le partenaire confirme le comptage. Un écart ouvre un litige, ça
-              ne débite pas en silence.
-            </Text>
-            <TextInput
-              value={amount}
-              onChangeText={setAmount}
-              keyboardType="number-pad"
-              placeholder="Montant en XAF"
-              placeholderTextColor="#7C7160"
-              className="mt-3 h-12 rounded-2xl border border-night-border bg-night-well px-4 text-[17px] font-bold text-cloud"
-            />
-            <Button
-              label="Déclarer la remise"
-              variant="success"
-              className="mt-3"
-              loading={busy}
-              disabled={busy}
-              onPress={() => void remit()}
-            />
-          </View>
-
-          <Text className="text-center text-[14px] font-medium text-cloud-faint">
-            {completed} course{completed > 1 ? "s" : ""} enregistrée
-            {completed > 1 ? "s" : ""} sur cet appareil
-          </Text>
-        </ScrollView>
-      </SafeAreaView>
-      <CourierTabBar />
-    </View>
-  );
-}
-
-function Row({
-  icon: Icon,
-  label,
-  sub,
-  amount,
-  last = false,
-}: {
-  icon: React.ComponentType<{ size?: number; color?: string }>;
-  label: string;
-  sub: string;
-  amount: string;
-  last?: boolean;
-}) {
-  return (
-    <View
-      className={`flex-row items-center gap-3.5 px-4 py-4 ${
-        last ? "" : "border-b border-night-borderAlt"
-      }`}
+    <CourierScreen
+      title="Gains"
+      subtitle="Livraisons et pourboires des courses terminées"
+      tabBar
+      keyboard
+      refreshing={refreshing}
+      onRefresh={() => void onRefresh()}
     >
-      <View className="h-11 w-11 items-center justify-center rounded-[13px] bg-night-well">
-        <Icon size={20} color="#F79256" />
-      </View>
-      <View className="min-w-0 flex-1">
-        <Text className="text-[16px] font-bold text-cloud">{label}</Text>
-        <Text className="mt-0.5 text-[14px] font-medium text-cloud-muted">
-          {sub}
+      {unavailable ? (
+        <NoticeCard
+          tone="warning"
+          title="Gains indisponibles"
+          body="Vos chiffres n’ont pas pu être chargés. Vérifiez votre connexion."
+          action={{ label: "Réessayer", onPress: () => void onRefresh() }}
+        />
+      ) : null}
+
+      <View
+        accessible
+        accessibilityLabel={`Gains cumulés : ${formatPrice(gains)}`}
+        className="rounded-card border border-night-border bg-night-card p-5"
+      >
+        <Text className="text-small font-bold uppercase tracking-wide text-cloud-muted">
+          Gains cumulés
+        </Text>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+          className="mt-2 text-hero font-extrabold tracking-tight text-cloud"
+        >
+          {formatPrice(gains)}
+        </Text>
+        <Text className="mt-1 text-small font-medium text-cloud-muted">
+          {local.tips > 0
+            ? `dont ${formatPrice(local.tips)} de pourboires`
+            : "Livraisons terminées"}
         </Text>
       </View>
-      <Text className="text-[16px] font-extrabold text-cloud">{amount}</Text>
-    </View>
+
+      <StatStrip
+        items={[
+          { label: `Course${completed > 1 ? "s" : ""}`, value: String(completed), weight: 0.8 },
+          { label: "Pourboires", value: formatPrice(local.tips), tone: "brand", weight: 1.4 },
+        ]}
+      />
+
+      <SectionHeader title="Espèces" />
+      {cash ? (
+        <CashGauge cash={cash} />
+      ) : (
+        <NoticeCard
+          title={loaded ? "Espèces indisponibles" : "Chargement…"}
+          body={loaded ? "Tirez vers le bas pour actualiser." : undefined}
+        />
+      )}
+      <ListRow
+        icon={Clock}
+        iconColor={colors.amber}
+        title="Remises en attente"
+        subtitle="Déclarées, pas encore comptées"
+        value={earnings ? formatPrice(earnings.upcoming_remittances) : "—"}
+      />
+
+      <SectionHeader title="Déclarer une remise" />
+      <View className="rounded-card border border-night-border bg-night-card p-5">
+        <Text className="text-body font-medium leading-5 text-cloud-muted">
+          Le partenaire confirme le comptage. Un écart ouvre un litige, rien n’est
+          débité sans vous le dire.
+        </Text>
+        <Text className="mt-4 text-small font-bold text-cloud">Montant remis (XAF)</Text>
+        <TextInput
+          value={amount}
+          onChangeText={setAmount}
+          keyboardType="number-pad"
+          inputMode="numeric"
+          returnKeyType="done"
+          placeholder="Ex. 25 000"
+          placeholderTextColor={colors.cloudFaint}
+          accessibilityLabel="Montant remis en francs CFA"
+          editable={!busy}
+          maxLength={9}
+          className={`mt-2 h-[52px] rounded-control border bg-night-well px-4 text-lead font-bold text-cloud ${
+            amountError ? "border-red-400" : "border-night-border"
+          }`}
+        />
+        {amountError ? (
+          <Text accessibilityRole="alert" className="mt-2 text-small font-semibold text-red-400">
+            {amountError}
+          </Text>
+        ) : null}
+        <Button
+          label="Déclarer la remise"
+          variant="success"
+          className="mt-4"
+          loading={busy}
+          disabled={busy || !valid}
+          onPress={() => void remit()}
+        />
+      </View>
+    </CourierScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  heroShadow: {
-    ...Platform.select({
-      ios: {
-        shadowColor: "#EE5A24",
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.28,
-        shadowRadius: 18,
-      },
-      android: { elevation: 6 },
-      default: {},
-    }),
-  },
-  cardShadow: {
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 10,
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
-  },
-});

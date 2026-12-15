@@ -219,7 +219,7 @@ export function MessageSquare({ size = 21, color = "#211C18", strokeWidth = 2 }:
   );
 }
 
-export function Settings({ size = 20, color = "#A99C89", strokeWidth = 2 }: IconProps) {
+export function Settings({ size = 20, color = "#A3A3AD", strokeWidth = 2 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke(strokeWidth)}>
       <Circle cx={12} cy={12} r={3} />
@@ -264,7 +264,7 @@ export function SlidersHorizontal({ size = 14, color = "#fff", strokeWidth = 2.4
   );
 }
 
-export function ClipboardList({ size = 20, color = "#A99C89", strokeWidth = 2 }: IconProps) {
+export function ClipboardList({ size = 20, color = "#A3A3AD", strokeWidth = 2 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke(strokeWidth)}>
       <Rect x={4} y={4} width={16} height={16} rx={2} />
@@ -370,6 +370,34 @@ export function CheckCircle({ size = 28, color = "#17B877", strokeWidth = 2.2 }:
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke(strokeWidth)}>
       <Circle cx={12} cy={12} r={9} />
       <Path d="M8.5 12.2l2.4 2.4 4.6-4.8" />
+    </Svg>
+  );
+}
+
+export function Pause({ size = 20, color = "#A3A3AD", strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke(strokeWidth)}>
+      <Circle cx={12} cy={12} r={9} />
+      <Path d="M10 9v6M14 9v6" />
+    </Svg>
+  );
+}
+
+export function Wallet({ size = 20, color = "#A3A3AD", strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke(strokeWidth)}>
+      <Path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" />
+      <Rect x={4} y={8} width={16} height={11} rx={2.5} />
+      <Path d="M16 13.5h1.5" />
+    </Svg>
+  );
+}
+
+export function Power({ size = 20, color = "#FFFFFF", strokeWidth = 2.4 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke(strokeWidth)}>
+      <Path d="M12 3.5v8" />
+      <Path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0" />
     </Svg>
   );
 }

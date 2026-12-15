@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -22,10 +22,12 @@ import { useOrderTracking } from "@/context/OrderTrackingContext";
 import { useProfile } from "@/context/ProfileContext";
 import { ApiError } from "@/lib/api/client";
 import {
+  cancelOrder,
   createOrder,
   payOrder,
   quoteOrder,
   type DeliveryMode,
+  type Order,
   type QuoteResponse,
 } from "@/lib/api/orders";
 import { trackDiscovery } from "@/lib/api/discovery";
@@ -33,8 +35,21 @@ import { getWallet } from "@/lib/api/wallet";
 import { authRoutes } from "@/lib/auth/appRoutes";
 import { formatPrice } from "@/lib/format";
 import { momoPayerRef } from "@/lib/payments";
+import { newIdempotencyKey } from "@/lib/auth/uuid";
 import { shortOrderNumber } from "@/lib/orderStatus";
-import { COVERED_FALLBACK_COORDS } from "@/lib/api/zones";
+import { resolveZone, type ZoneResolve } from "@/lib/api/zones";
+import {
+  orderSignature,
+  paymentSignature,
+  planAttempt,
+  type PurchaseAttempt,
+} from "@/lib/checkout/attempt";
+import { addressKey, chooseDropoff } from "@/lib/checkout/dropoff";
+import { isPaidStatus, markCartPending } from "@/lib/checkout/pendingCart";
+import {
+  UNSAFE_REDIRECT_MESSAGE,
+  isSafeRedirectUrl,
+} from "@/lib/checkout/safeUrl";
 import { getRestaurantMeta } from "@/lib/restaurantMetaCache";
 import { softShadow } from "@/lib/shadows";
 
@@ -91,7 +106,8 @@ export default function Checkout() {
   const insets = useSafeAreaInsets();
   const cart = useCart();
   const { session } = useAuth();
-  const { coords, restaurants, zone } = useBootstrap();
+  const { coords, coordsSource, restaurants, zone, refresh: refreshLocation } =
+    useBootstrap();
   const {
     profile,
     deliveryMode,
@@ -99,6 +115,7 @@ export default function Checkout() {
     appliedPromo,
     clearPromo,
     selectedPayment,
+    addressCoords,
   } = useProfile();
   const { confirmOrder } = useOrderTracking();
   const [tip, setTip] = useState<number | "other">(200);
@@ -111,6 +128,13 @@ export default function Checkout() {
   const [submitError, setSubmitError] = useState("");
   const [payerRef, setPayerRef] = useState(profile.phone);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  // One purchase attempt = one create key + one pay key. A retap after a failed
+  // payment re-uses the already created order instead of creating a second one.
+  const attemptRef = useRef<PurchaseAttempt<Order> | null>(null);
+  // The customer chose "my current position" for this exact address text.
+  const [gpsOptInFor, setGpsOptInFor] = useState<string | null>(null);
+  const [dropZone, setDropZone] = useState<ZoneResolve | null>(null);
+  const submittingRef = useRef(false);
 
   const restaurantName =
     cart.restaurantName ||
@@ -122,9 +146,15 @@ export default function Checkout() {
   const restaurantMeta = getRestaurantMeta(cart.restaurantId ?? "");
   const restaurantOpen =
     discovered?.open_now ?? restaurantMeta?.openNow ?? true;
-  const dropoff = zone?.covered
-    ? coords
-    : COVERED_FALLBACK_COORDS;
+  const dropoffChoice = chooseDropoff({
+    addressText: profile.address,
+    addressCoords,
+    gps: { coords, source: coordsSource },
+    useGps: gpsOptInFor !== null && gpsOptInFor === addressKey(profile.address),
+  });
+  const dropoffLat = dropoffChoice.ok ? dropoffChoice.lat : null;
+  const dropoffLng = dropoffChoice.ok ? dropoffChoice.lng : null;
+  const dropoffSource = dropoffChoice.ok ? dropoffChoice.source : null;
   const etaMin = Math.max(15, Math.round((discovered?.prep_time_sec ?? 1200) / 60));
   const etaMax = etaMin + 10;
 
@@ -149,22 +179,56 @@ export default function Checkout() {
     [cart.items]
   );
 
+  // Zone of the real drop-off point (not of the device, not of a fallback).
+  useEffect(() => {
+    if (dropoffLat == null || dropoffLng == null) {
+      setDropZone(null);
+      return;
+    }
+    if (
+      dropoffSource === "gps" &&
+      zone &&
+      coords.lat === dropoffLat &&
+      coords.lng === dropoffLng
+    ) {
+      setDropZone(zone);
+      return;
+    }
+    let cancelled = false;
+    setDropZone(null);
+    resolveZone(dropoffLat, dropoffLng)
+      .then((z) => {
+        if (!cancelled) setDropZone(z);
+      })
+      .catch(() => {
+        // Unknown zone: the server quote rejects uncovered points itself.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dropoffLat, dropoffLng, dropoffSource, zone, coords.lat, coords.lng]);
+
   const refreshQuote = useCallback(async () => {
     if (!session || !cart.restaurantId || cart.items.length === 0) {
       setQuote(null);
       return;
     }
+    if (dropoffLat == null || dropoffLng == null) {
+      setQuote(null);
+      setQuoteError("");
+      return;
+    }
     if (cart.restaurantId && !cart.restaurantId.startsWith("REST-")) {
       setQuote(null);
       setQuoteError(
-        "Ce restaurant n’est pas un partenaire actif. Choisis un restaurant de la liste d’accueil."
+        "Ce restaurant n’est pas un partenaire actif. Choisissez un restaurant sur l’accueil."
       );
       return;
     }
     if (!restaurantOpen) {
       setQuote(null);
       setQuoteError(
-        "Ce restaurant est fermé pour le moment. Choisis un restaurant ouvert (sans badge Fermé)."
+        "Ce restaurant est fermé pour le moment. Choisissez un restaurant ouvert (sans badge Fermé)."
       );
       return;
     }
@@ -174,8 +238,8 @@ export default function Checkout() {
       const next = await quoteOrder({
         restaurant_id: cart.restaurantId,
         items: quoteItems,
-        dropoff_lat: dropoff.lat,
-        dropoff_lng: dropoff.lng,
+        dropoff_lat: dropoffLat,
+        dropoff_lng: dropoffLng,
         tip: tipAmount,
         delivery_mode: deliveryMode,
         promo_code: appliedPromo?.code,
@@ -196,11 +260,11 @@ export default function Checkout() {
           setQuoteError("Code promo invalide ou épuisé.");
         } else if (err.problem.code === "restaurant_not_accepting_orders") {
           setQuoteError(
-            "Ce restaurant est fermé ou n’accepte plus de commandes. Choisis un restaurant ouvert."
+            "Ce restaurant est fermé ou n’accepte plus de commandes. Choisissez un restaurant ouvert."
           );
         } else if (err.problem.code === "outside_coverage") {
           setQuoteError(
-            "Cette position n’est pas encore livrée. Indique une adresse dans une zone couverte (Yaoundé)."
+            "Ce lieu de livraison n’est pas encore desservi. Choisissez une adresse dans une zone couverte (Yaoundé)."
           );
         } else if (err.problem.code === "different_city") {
           setQuoteError(
@@ -229,8 +293,8 @@ export default function Checkout() {
     cart.items.length,
     restaurantOpen,
     quoteItems,
-    dropoff.lat,
-    dropoff.lng,
+    dropoffLat,
+    dropoffLng,
     tipAmount,
     deliveryMode,
     appliedPromo?.code,
@@ -269,6 +333,29 @@ export default function Checkout() {
   const totals = quote?.quote;
   const total = totals?.total_charged ?? 0;
 
+  const buildSignatures = (mode: DeliveryMode) => {
+    const ref = selectedPayment.needsPayerRef ? momoPayerRef(payerRef) : undefined;
+    return {
+      orderSig: orderSignature({
+        restaurantId: cart.restaurantId,
+        items: quoteItems,
+        tip: tipAmount,
+        deliveryMode: mode,
+        promoCode: appliedPromo?.code,
+        address: profile.address,
+        addressDetail: profile.addressDetail,
+        lat: dropoffLat,
+        lng: dropoffLng,
+      }),
+      method: selectedPayment.method,
+      paySig: paymentSignature({
+        method: selectedPayment.method,
+        provider: selectedPayment.provider,
+        payerRef: ref,
+      }),
+    };
+  };
+
   const placeOrder = async () => {
     setSubmitError("");
     if (!session) {
@@ -278,59 +365,110 @@ export default function Checkout() {
     if (!cart.restaurantId || cart.items.length === 0) return;
     if (!restaurantOpen) {
       setSubmitError(
-        "Ce restaurant est fermé pour le moment. Choisis un restaurant ouvert."
+        "Ce restaurant est fermé pour le moment. Choisissez un restaurant ouvert."
       );
       return;
     }
-    if (!profile.address.trim()) {
-      setSubmitError("Ajoute une adresse de livraison.");
+    if (!dropoffChoice.ok || dropoffLat == null || dropoffLng == null) {
+      // Never send the courier to a point the customer did not choose.
+      setSubmitError(
+        dropoffChoice.ok
+          ? ""
+          : dropoffChoice.reason === "no_address"
+            ? "Ajoutez une adresse de livraison."
+            : dropoffChoice.reason === "gps_unavailable"
+              ? "Votre position actuelle est indisponible. Activez la localisation ou choisissez une adresse dans la recherche."
+              : "Cette adresse n’est pas localisée. Choisissez-la dans la recherche d’adresses, ou livrez à votre position actuelle."
+      );
+      return;
+    }
+    if (dropZone && !dropZone.covered) {
+      setSubmitError(
+        "Ce lieu de livraison est hors zone. Choisissez une adresse dans une zone couverte pour commander."
+      );
       return;
     }
     if (selectedPayment.needsPayerRef && !momoPayerRef(payerRef)) {
-      setSubmitError("Indique le numéro Mobile Money.");
+      setSubmitError("Indiquez le numéro Mobile Money.");
       return;
     }
 
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
+      const sigs = buildSignatures(deliveryMode);
+      const plan = planAttempt<Order>(attemptRef.current, sigs, newIdempotencyKey);
+      if (plan.cancelOrderId) {
+        // What is bought changed after an unpaid order was created: close it
+        // first so the customer never ends up with two live orders.
+        try {
+          await cancelOrder(plan.cancelOrderId, "commande modifiée avant paiement");
+        } catch (err) {
+          throw new Error(
+            err instanceof ApiError
+              ? `Votre commande précédente non payée n’a pas pu être annulée : ${err.problem.userMessage}`
+              : "Votre commande précédente non payée n’a pas pu être annulée. Réessayez."
+          );
+        }
+      }
+      attemptRef.current = plan.attempt;
+      const attempt = plan.attempt;
+
       let current = quote;
-      try {
+      let created = attempt.order;
+      if (!created) {
+        try {
           current = await quoteOrder({
             restaurant_id: cart.restaurantId,
             items: quoteItems,
-            dropoff_lat: dropoff.lat,
-            dropoff_lng: dropoff.lng,
+            dropoff_lat: dropoffLat,
+            dropoff_lng: dropoffLng,
             tip: tipAmount,
             delivery_mode: deliveryMode,
             promo_code: appliedPromo?.code,
           });
-        setQuote(current);
-      } catch (err) {
-        if (err instanceof ApiError && err.problem.code === "quick_delivery_unavailable") {
-          setDeliveryMode("standard");
-          current = await quoteOrder({
-            restaurant_id: cart.restaurantId,
-            items: quoteItems,
-            dropoff_lat: dropoff.lat,
-            dropoff_lng: dropoff.lng,
-            tip: tipAmount,
-            delivery_mode: "standard",
-            promo_code: appliedPromo?.code,
-          });
           setQuote(current);
-        } else {
-          throw err;
+        } catch (err) {
+          if (
+            err instanceof ApiError &&
+            err.problem.code === "quick_delivery_unavailable"
+          ) {
+            setDeliveryMode("standard");
+            current = await quoteOrder({
+              restaurant_id: cart.restaurantId,
+              items: quoteItems,
+              dropoff_lat: dropoffLat,
+              dropoff_lng: dropoffLng,
+              tip: tipAmount,
+              delivery_mode: "standard",
+              promo_code: appliedPromo?.code,
+            });
+            setQuote(current);
+            // Re-pin: the express to standard fallback changes the order
+            // fields and must not look like a new purchase on the next tap.
+            attempt.orderSig = buildSignatures("standard").orderSig;
+          } else {
+            throw err;
+          }
         }
-      }
 
-      const created = await createOrder({
-        quote_token: current.quote_token,
-        payment_method: selectedPayment.method,
-        dropoff_lat: dropoff.lat,
-        dropoff_lng: dropoff.lng,
-        dropoff_address: profile.address.trim(),
-        dropoff_notes: profile.addressDetail.trim() || undefined,
-      });
+        created = await createOrder(
+          {
+            quote_token: current!.quote_token,
+            payment_method: selectedPayment.method,
+            dropoff_lat: dropoffLat,
+            dropoff_lng: dropoffLng,
+            dropoff_address: profile.address.trim(),
+            dropoff_notes: profile.addressDetail.trim() || undefined,
+          },
+          attempt.createKey
+        );
+        // Remember the order: a retap after a failed payment must not create a
+        // second one.
+        attempt.order = created;
+      }
+      const order = created as Order;
 
       const snapshotItems = cart.items.map((it) => ({
         name: it.name,
@@ -342,73 +480,63 @@ export default function Checkout() {
       }));
 
       let redirectUrl: string | undefined;
-      let status = created.status;
+      let status = order.status;
       try {
-        const paid = await payOrder(created.id, {
-          method: selectedPayment.method,
-          provider:
-            selectedPayment.method === "mobile_money"
-              ? selectedPayment.provider
-              : selectedPayment.method === "card"
-                ? "card"
-                : undefined,
-          payer_ref: selectedPayment.needsPayerRef
-            ? momoPayerRef(payerRef)
-            : undefined,
-          return_url:
-            selectedPayment.method === "card"
-              ? cardReturnUrl(created.id)
+        const paid = await payOrder(
+          order.id,
+          {
+            method: selectedPayment.method,
+            provider:
+              selectedPayment.method === "mobile_money"
+                ? selectedPayment.provider
+                : selectedPayment.method === "card"
+                  ? "card"
+                  : undefined,
+            payer_ref: selectedPayment.needsPayerRef
+              ? momoPayerRef(payerRef)
               : undefined,
-        });
+            return_url:
+              selectedPayment.method === "card"
+                ? cardReturnUrl(order.id)
+                : undefined,
+          },
+          attempt.payKey
+        );
         status = paid.status;
         redirectUrl = paid.redirect_url || undefined;
-        if (redirectUrl) {
-          void Linking.openURL(redirectUrl);
-        }
       } catch (err) {
-        confirmOrder({
-          orderId: created.id,
-          orderNumber: shortOrderNumber(created.id),
-          status: created.status,
-          restaurantId: created.restaurant_id,
-          restaurantName,
-          items: snapshotItems,
-          subtotal: created.items_net,
-          deliveryFee: created.delivery_fee,
-          serviceFee: created.service_fee,
-          discount: created.promo_discount,
-          tip: created.tip,
-          total: created.total_charged,
-          address: profile.address,
-          addressDetail: profile.addressDetail,
-          paymentLabel: selectedPayment.label,
-          paymentMethod: selectedPayment.method,
-          deliveryLabel,
-          etaMin,
-          etaMax,
-          placedAt: Date.now(),
-        });
+        // The unpaid order is deliberately NOT registered as the tracked
+        // order: the customer is still here and can retry or change payment
+        // on this same order.
         if (err instanceof ApiError && err.problem.code === "wallet_insufficient_funds") {
           throw new Error(
-            `${err.problem.userMessage} Tu peux payer en espèces.`
+            `${err.problem.userMessage} Vous pouvez payer en espèces.`
           );
         }
         throw err;
       }
 
+      if (redirectUrl && !isSafeRedirectUrl(redirectUrl)) {
+        // Payment is started server-side but we refuse to open a non-https link.
+        throw new Error(UNSAFE_REDIRECT_MESSAGE);
+      }
+      if (redirectUrl) {
+        void Linking.openURL(redirectUrl.trim()).catch(() => undefined);
+      }
+
       confirmOrder({
-        orderId: created.id,
-        orderNumber: shortOrderNumber(created.id),
+        orderId: order.id,
+        orderNumber: shortOrderNumber(order.id),
         status,
-        restaurantId: created.restaurant_id,
+        restaurantId: order.restaurant_id,
         restaurantName,
         items: snapshotItems,
-        subtotal: created.items_net,
-        deliveryFee: created.delivery_fee,
-        serviceFee: created.service_fee,
-        discount: created.promo_discount,
-        tip: created.tip,
-        total: created.total_charged,
+        subtotal: order.items_net,
+        deliveryFee: order.delivery_fee,
+        serviceFee: order.service_fee,
+        discount: order.promo_discount,
+        tip: order.tip,
+        total: order.total_charged,
         address: profile.address,
         addressDetail: profile.addressDetail,
         paymentLabel: selectedPayment.label,
@@ -420,21 +548,28 @@ export default function Checkout() {
         redirectUrl,
       });
 
-      cart.clearCart();
-      clearPromo();
+      attemptRef.current = null;
+      if (isPaidStatus(status)) {
+        cart.clearCart();
+        clearPromo();
+      } else {
+        // Payment still pending (Mobile Money, card) or failed: keep the cart.
+        // The confirmation screens empty it once this order is paid.
+        markCartPending(order.id);
+      }
       router.replace("/(customer)/order-confirmed");
     } catch (err) {
       if (err instanceof ApiError) {
         setSubmitError(
           err.problem.code === "cash_blocked_unpaid_failure"
-            ? "Le paiement en espèces est bloqué après une livraison non réglée. Paie en ligne ou contacte le support."
+            ? "Le paiement en espèces est bloqué après une livraison non réglée. Payez en ligne ou contactez le support."
             : err.problem.code === "cash_not_accepted"
-              ? "Ce restaurant n’accepte pas les espèces. Choisis le portefeuille, Mobile Money ou la carte."
+              ? "Ce restaurant n’accepte pas les espèces. Choisissez le portefeuille, Mobile Money ou la carte."
               : err.problem.code === "quote_expired" ||
                   err.problem.code === "quote_invalid"
-                ? "Le devis a expiré. Vérifie le total, puis recommande."
+                ? "Le devis a expiré. Vérifiez le total, puis commandez à nouveau."
                 : err.problem.code === "forbidden"
-                  ? "Ce devis ne correspond pas à ton compte. Recalcule le panier."
+                  ? "Ce devis ne correspond pas à votre compte. Recalculez le panier."
                   : err.problem.userMessage
         );
       } else if (err instanceof Error) {
@@ -443,6 +578,7 @@ export default function Checkout() {
         setSubmitError("Impossible de passer la commande.");
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -459,7 +595,7 @@ export default function Checkout() {
         {!session ? (
           <View className="mb-4 rounded-[20px] border border-cream-border bg-white p-4">
             <Text className="text-[16px] font-semibold text-ink">
-              Connecte-toi pour commander.
+              Connectez-vous pour commander.
             </Text>
             <View className="mt-3">
               <Button
@@ -471,14 +607,61 @@ export default function Checkout() {
           </View>
         ) : null}
 
-        {zone && !zone.covered ? (
+        {profile.address.trim() && !dropoffChoice.ok ? (
           <View className="mb-4 rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3">
             <Text className="text-[15px] font-bold text-ink">
-              Position hors zone livrée
+              {dropoffChoice.reason === "gps_unavailable"
+                ? "Position actuelle indisponible"
+                : "Adresse non localisée"}
             </Text>
             <Text className="mt-1 text-[14px] font-medium text-ink-muted">
-              Le devis utilise Yaoundé (zone couverte). Ajoute une adresse dans
-              cette zone pour une livraison réelle.
+              {dropoffChoice.reason === "gps_unavailable"
+                ? "La localisation est désactivée ou n’a pas répondu. Activez-la, ou choisissez une adresse dans la recherche."
+                : coordsSource === "gps"
+                  ? "Nous ne connaissons pas la position exacte de cette adresse. Choisissez-la dans la recherche d’adresses, ou livrez à votre position actuelle."
+                  : "Nous ne connaissons pas la position exacte de cette adresse. Choisissez-la dans la recherche d’adresses, ou activez la localisation pour livrer à votre position."}
+            </Text>
+            <View className="mt-3 gap-2">
+              <Button
+                label="Choisir une adresse"
+                size="md"
+                onPress={() => router.push("/(customer)/addresses")}
+              />
+              {coordsSource === "gps" ? (
+                <Button
+                  label="Livrer à ma position actuelle"
+                  size="md"
+                  variant="outline"
+                  onPress={() => setGpsOptInFor(addressKey(profile.address))}
+                />
+              ) : (
+                <>
+                  <Button
+                    label="Ouvrir les réglages de localisation"
+                    size="md"
+                    variant="outline"
+                    onPress={() => void Linking.openSettings().catch(() => undefined)}
+                  />
+                  <Button
+                    label="Réessayer la localisation"
+                    size="md"
+                    variant="outline"
+                    onPress={() => void refreshLocation()}
+                  />
+                </>
+              )}
+            </View>
+          </View>
+        ) : null}
+        {dropZone && !dropZone.covered ? (
+          <View className="mb-4 rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3">
+            <Text className="text-[15px] font-bold text-ink">
+              Lieu de livraison hors zone
+            </Text>
+            <Text className="mt-1 text-[14px] font-medium text-ink-muted">
+              {dropoffSource === "gps"
+                ? "Votre position actuelle n’est pas dans une zone livrée. Choisissez une adresse dans une zone couverte."
+                : "Cette adresse n’est pas dans une zone livrée. Choisissez une autre adresse."}
             </Text>
           </View>
         ) : null}
@@ -488,8 +671,8 @@ export default function Checkout() {
               Restaurant fermé
             </Text>
             <Text className="mt-1 text-[14px] font-medium text-ink-muted">
-              Ce restaurant n’accepte pas de commande pour le moment. Reviens à
-              l’accueil et choisis un restaurant sans badge « Fermé ».
+              Ce restaurant n’accepte pas de commande pour le moment. Revenez à
+              l’accueil et choisissez un restaurant sans badge « Fermé ».
             </Text>
           </View>
         ) : null}
@@ -501,6 +684,13 @@ export default function Checkout() {
             value={addressLine || "Ajouter une adresse"}
             onEdit={() => router.push("/(customer)/addresses")}
           />
+          {dropoffChoice.ok ? (
+            <Text className="-mt-1 px-1 text-[14px] font-semibold text-ink-muted">
+              {dropoffChoice.source === "gps"
+                ? "Le livreur viendra à votre position actuelle."
+                : "Le livreur viendra à l’adresse indiquée ci-dessus."}
+            </Text>
+          ) : null}
           <InfoRow
             icon={<Clock size={20} color="#EE5A24" />}
             label="LIVRAISON"
@@ -650,7 +840,7 @@ export default function Checkout() {
                 {typeof quote.wallet.missing === "number"
                   ? ` · il manque ${formatPrice(quote.wallet.missing)}`
                   : ""}
-                . Recharge-le ou choisis un autre paiement.
+                . Rechargez-le ou choisissez un autre paiement.
               </Text>
             ) : null}
             <View className="mb-2 flex-row justify-between">

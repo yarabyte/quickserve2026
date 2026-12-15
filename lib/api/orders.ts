@@ -232,28 +232,40 @@ export function quoteOrder(
   });
 }
 
-export function createOrder(body: {
-  quote_token: string;
-  payment_method: PaymentMethodKind;
-  dropoff_lat: number;
-  dropoff_lng: number;
-  dropoff_address: string;
-  dropoff_notes?: string;
-}) {
+/**
+ * `idempotencyKey`: one key per user action. Pass the SAME key when retrying
+ * the same action (double tap, network retry) so the server never creates a
+ * second order / payment. Omit only for a brand-new action.
+ */
+export function createOrder(
+  body: {
+    quote_token: string;
+    payment_method: PaymentMethodKind;
+    dropoff_lat: number;
+    dropoff_lng: number;
+    dropoff_address: string;
+    dropoff_notes?: string;
+  },
+  idempotencyKey: string = newIdempotencyKey()
+) {
   return authedRequest<Order>("/orders", {
     method: "POST",
     body,
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
   });
 }
 
-export function payOrder(orderId: string, body: PayRequest) {
+export function payOrder(
+  orderId: string,
+  body: PayRequest,
+  idempotencyKey: string = newIdempotencyKey()
+) {
   return authedRequest<PayResponse>(
     `/orders/${encodeURIComponent(orderId)}/pay`,
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }

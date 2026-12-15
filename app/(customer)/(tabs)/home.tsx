@@ -204,7 +204,7 @@ export default function Home() {
     }));
   }, [promotions]);
 
-  const firstName = profile.name.trim().split(/\s+/)[0] || "toi";
+  const firstName = profile.name.trim().split(/\s+/)[0] || "";
 
   const toggleFavorite = (id: string) => {
     setFavorites((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -249,7 +249,7 @@ export default function Home() {
         </View>
 
         <Text className="mb-3 text-[16px] font-semibold text-ink-soft">
-          Bonjour {firstName}
+          Bonjour{firstName ? ` ${firstName}` : ""}
         </Text>
 
         <Pressable
@@ -312,7 +312,7 @@ export default function Home() {
               Zone non couverte
             </Text>
             <Text className="mt-1 text-[15px] font-medium text-ink-muted">
-              Quick Serve n’est pas encore disponible à ta position. Explore
+              Quick Serve n’est pas encore disponible à votre position. Explorez
               quand même ou déplace le pin plus tard.
             </Text>
           </View>
@@ -344,7 +344,7 @@ export default function Home() {
                 Aucun restaurant pour l’instant
               </Text>
               <Text className="mt-2 text-center text-[15px] font-medium text-ink-muted">
-                Dès qu’un resto partenaire est actif près de toi, il apparaîtra
+                Dès qu’un resto partenaire est actif près de vous, il apparaîtra
                 ici.
               </Text>
               <Pressable

@@ -7,6 +7,8 @@ export function SelectableRow({
   subtitle,
   left,
   tone = "cream",
+  accessibilityLabel,
+  accessibilityHint,
 }: {
   label: string;
   selected: boolean;
@@ -14,11 +16,21 @@ export function SelectableRow({
   subtitle?: string;
   left?: React.ReactNode;
   tone?: "cream" | "night";
+  /** Defaults to "label, subtitle". */
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
 }) {
   const night = tone === "night";
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityLabel={
+        accessibilityLabel ?? (subtitle ? `${label}, ${subtitle}` : label)
+      }
+      accessibilityHint={accessibilityHint}
+      // `selected` for the Selected trait, `checked` so VoiceOver/TalkBack also announce the radio state.
+      accessibilityState={{ selected, checked: selected }}
       className={`flex-row items-center gap-3 rounded-2xl px-4 py-[13px] ${
         selected
           ? night
@@ -49,6 +61,9 @@ export function SelectableRow({
         ) : null}
       </View>
       <View
+        // Decorative radio indicator: the state is exposed through accessibilityState.
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
         className={`h-[22px] w-[22px] rounded-full ${
           selected
             ? "border-[6px] border-brand bg-white"

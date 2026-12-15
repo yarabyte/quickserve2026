@@ -1,3 +1,5 @@
+import { shouldApplyStatus } from "@/lib/checkout/statusGuard";
+import { logDev } from "@/lib/logDev";
 import React, {
   createContext,
   useCallback,
@@ -408,7 +410,7 @@ export function OrderTrackingProvider({
         if (!last || !isFreshNotification(last.notification.date)) return;
         follow(last.notification, true);
       })
-      .catch(() => {});
+      .catch((err) => logDev("order-tracking", err));
 
     return () => {
       received.remove();
@@ -529,11 +531,34 @@ export function OrderTrackingProvider({
     };
   }, [session?.accountId, session?.role]);
 
+  // Latest status shown for the watched order (guards against stale replies).
+  const shownStatusRef = useRef<{ id: string; status: string } | null>(null);
+  useEffect(() => {
+    const status = lastOrder?.status ?? order?.status;
+    const id = lastOrder?.orderId ?? order?.id;
+    if (!id || !status) return;
+    const prev = shownStatusRef.current;
+    if (!prev || prev.id !== id || shouldApplyStatus(prev.status, status)) {
+      shownStatusRef.current = { id, status };
+    }
+  }, [lastOrder?.orderId, lastOrder?.status, order?.id, order?.status]);
+
   useEffect(() => {
     if (!watchingId) return;
     let cancelled = false;
+    let stopped = false;
+    let inFlight = false;
+    let interval: ReturnType<typeof setInterval> | null = null;
 
-    const tick = async () => {
+    const stopPolling = () => {
+      stopped = true;
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+
+    const run = async () => {
       try {
         let next: Order | null = null;
         try {
@@ -553,11 +578,25 @@ export function OrderTrackingProvider({
             );
             setDeliveryCode(null);
             completeTracking();
+            stopPolling();
           }
           return;
         }
         const overlay = await applyTestOverlay(next);
         if (cancelled) return;
+        const shown = shownStatusRef.current;
+        if (
+          shown &&
+          shown.id === watchingId &&
+          !shouldApplyStatus(shown.status, overlay.order.status)
+        ) {
+          // Older reply overtaken by a newer one: ignore it.
+          return;
+        }
+        shownStatusRef.current = {
+          id: watchingId,
+          status: overlay.order.status,
+        };
         setOrder(overlay.order);
         setLastOrder((prev) => confirmedFromOrder(overlay.order, prev));
         if (
@@ -622,17 +661,29 @@ export function OrderTrackingProvider({
 
         if (isTerminalStatus(overlay.order.status)) {
           completeTracking();
+          stopPolling();
         }
       } catch {
         // keep last known state
       }
     };
 
+    // One poll at a time: a slow reply must not overlap the next tick.
+    const tick = async () => {
+      if (cancelled || stopped || inFlight) return;
+      inFlight = true;
+      try {
+        await run();
+      } finally {
+        inFlight = false;
+      }
+    };
+
     void tick();
-    const interval = setInterval(() => void tick(), 1500);
+    interval = setInterval(() => void tick(), 1500);
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      stopPolling();
     };
   }, [watchingId, completeTracking]);
 
@@ -791,7 +842,7 @@ export function OrderTrackingProvider({
                     setLastOrder((prev) => confirmedFromOrder(next, prev));
                     setTracking(track);
                   })
-                  .catch(() => {});
+                  .catch((err) => logDev("order-tracking", err));
               }
             }
           }

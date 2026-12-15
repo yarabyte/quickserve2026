@@ -16,16 +16,23 @@ import { distanceMeters, type LatLng } from "@/lib/map/geo";
 import { useSmoothCourier } from "@/lib/map/useSmoothCourier";
 import { useTrail } from "@/lib/map/useTrail";
 import { type CourierMapProps, usablePoint as usable } from "@/lib/mapTiles";
+import { colors } from "@/lib/design/tokens";
 
 const BRAND = "#EE5A24";
 const LIGHT_BACKGROUND = "#E8E2D6";
-const DARK_BACKGROUND = "#1E1712";
+const DARK_BACKGROUND = colors.nightCardAlt;
 const SIDE_PADDING = 48;
 const DEFAULT_TOP_PADDING = 110;
 const DEFAULT_BOTTOM_PADDING = 80;
 const CLOSE_POINTS_M = 150;
 const FIT_DURATION_MS = 800;
 const FOLLOW_THROTTLE_MS = 400;
+const NAV_ZOOM = 17;
+const NAV_PITCH = 50;
+/** Extra top padding pushes the vehicle towards the lower part of the screen. */
+const NAV_TOP_PADDING_EXTRA = 170;
+/** Below this move the heading is noise (parked, red light): keep the last bearing. */
+const NAV_BEARING_MIN_MOVE_M = 8;
 
 // OpenFreeMap: free vector tiles, commercial use allowed, no API key.
 const MAP_STYLES = {
@@ -54,11 +61,15 @@ export function CourierMap({
   trailKey,
   showCourier = true,
   insets,
+  routePath,
+  straightFallback = true,
+  navigationMode = false,
 }: CourierMapProps) {
   const dark = tone === "dark";
   const cameraRef = useRef<CameraRef>(null);
   const ready = useRef(false);
   const lastFollowAt = useRef(0);
+  const lastBearing = useRef<{ bearing: number; at: LatLng } | null>(null);
   const [following, setFollowing] = useState(true);
 
   const target = showCourier && usable(courier) ? courier : null;
@@ -89,10 +100,34 @@ export function CourierMap({
     []
   );
 
+  const navigationCamera = useCallback(
+    (duration: number) => {
+      const camera = cameraRef.current;
+      if (!camera || !ready.current || !smooth) return;
+      const previous = lastBearing.current;
+      if (!previous || distanceMeters(previous.at, smooth.position) > NAV_BEARING_MIN_MOVE_M) {
+        lastBearing.current = { bearing: smooth.heading, at: smooth.position };
+      }
+      camera.easeTo({
+        center: [smooth.position.lng, smooth.position.lat],
+        zoom: NAV_ZOOM,
+        pitch: NAV_PITCH,
+        bearing: lastBearing.current?.bearing ?? smooth.heading,
+        padding: { ...padding, top: padding.top + NAV_TOP_PADDING_EXTRA },
+        duration,
+      });
+    },
+    [padding, smooth?.position.lat, smooth?.position.lng, smooth?.heading]
+  );
+
   const fit = useCallback(
     (center?: LatLng | null) => {
       const camera = cameraRef.current;
       if (!camera || !ready.current) return;
+      if (navigationMode && smooth) {
+        navigationCamera(FIT_DURATION_MS);
+        return;
+      }
       const a = center ?? smooth?.position ?? target ?? there;
       if (!a) return;
       const b = (smooth?.position ?? target) && there ? there : null;
@@ -116,6 +151,8 @@ export function CourierMap({
       );
     },
     [
+      navigationMode,
+      navigationCamera,
       padding,
       smooth?.position?.lat,
       smooth?.position?.lng,
@@ -126,9 +163,21 @@ export function CourierMap({
     ]
   );
 
+  const wasFollowing = useRef(false);
   useEffect(() => {
-    if (following) fit();
-  }, [following, fit]);
+    if (!following) {
+      wasFollowing.current = false;
+      return;
+    }
+    if (navigationMode) {
+      // The throttled follow effect below drives the camera. Reframing here
+      // too would run a second animation on every position update.
+      if (!wasFollowing.current) fit();
+      wasFollowing.current = true;
+      return;
+    }
+    fit();
+  }, [following, fit, navigationMode]);
 
   // Continuous follow on the smoothed marker, throttled to avoid camera thrash.
   useEffect(() => {
@@ -136,6 +185,10 @@ export function CourierMap({
     const now = Date.now();
     if (now - lastFollowAt.current < FOLLOW_THROTTLE_MS) return;
     lastFollowAt.current = now;
+    if (navigationMode) {
+      navigationCamera(FOLLOW_THROTTLE_MS);
+      return;
+    }
     const camera = cameraRef.current;
     if (!camera || !ready.current) return;
     camera.easeTo({
@@ -145,6 +198,8 @@ export function CourierMap({
     });
   }, [
     following,
+    navigationMode,
+    navigationCamera,
     padding,
     smooth?.position.lat,
     smooth?.position.lng,
@@ -158,12 +213,22 @@ export function CourierMap({
       : EMPTY;
   }, [trail, smooth]);
 
+  const hasRoute = !!routePath && routePath.length >= 2;
+
+  const routeShape = useMemo<FeatureCollection>(
+    () =>
+      hasRoute
+        ? { type: "FeatureCollection", features: [line(routePath)] }
+        : EMPTY,
+    [hasRoute, routePath]
+  );
+
   const remainingShape = useMemo<FeatureCollection>(
     () =>
-      smooth && there
+      !hasRoute && straightFallback && smooth && there
         ? { type: "FeatureCollection", features: [line([smooth.position, there])] }
         : EMPTY,
-    [smooth, there?.lat, there?.lng]
+    [hasRoute, straightFallback, smooth, there?.lat, there?.lng]
   );
 
   return (
@@ -193,6 +258,26 @@ export function CourierMap({
           minZoom={10}
           maxZoom={18}
         />
+        <GeoJSONSource id="courier-map-route" data={routeShape}>
+          <Layer
+            id="courier-map-route-casing"
+            type="line"
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{
+              "line-color": dark ? colors.nightBg : "#FFFFFF",
+              "line-width": 10,
+            }}
+          />
+          <Layer
+            id="courier-map-route-line"
+            type="line"
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{
+              "line-color": dark ? colors.cloud : "#0F4C5C",
+              "line-width": 6,
+            }}
+          />
+        </GeoJSONSource>
         <GeoJSONSource id="courier-map-trail" data={trailShape}>
           <Layer
             id="courier-map-trail-casing"
@@ -213,7 +298,7 @@ export function CourierMap({
             type="line"
             layout={{ "line-cap": "round" }}
             paint={{
-              "line-color": dark ? "#F5EFE6" : "#0F4C5C",
+              "line-color": dark ? colors.cloud : "#0F4C5C",
               "line-width": 3,
               "line-dasharray": [2, 1.6],
             }}

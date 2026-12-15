@@ -15,7 +15,7 @@ const FAQ_ITEMS = [
     id: "cancel",
     question: "Puis-je annuler ?",
     answer:
-      "Ouvre la commande et consulte l’aperçu des frais avant d’annuler. Le serveur indique si c’est encore possible.",
+      "Ouvrez la commande et consultez l’aperçu des frais avant d’annuler. Le serveur indique si c’est encore possible.",
   },
   {
     id: "promo",

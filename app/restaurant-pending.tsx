@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RequireRole } from "@/components/AuthSessionGate";
 import { RestaurantOrdersPanel } from "@/components/RestaurantOrdersPanel";
+import { RestaurantReviewsPanel } from "@/components/RestaurantReviewsPanel";
 import { CheckCircle, FileText, Logo, MapPin } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
@@ -39,10 +40,11 @@ import { authRoutes } from "@/lib/auth/appRoutes";
 import { restaurantResourceId } from "@/lib/auth/restaurantId";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
 
-type Tab = "orders" | "kyc" | "location" | "hours" | "menu";
+type Tab = "orders" | "reviews" | "kyc" | "location" | "hours" | "menu";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "orders", label: "Commandes" },
+  { key: "reviews", label: "Avis" },
   { key: "kyc", label: "Dossier" },
   { key: "location", label: "Adresse" },
   { key: "hours", label: "Horaires" },
@@ -239,7 +241,7 @@ function RestaurantConsole() {
     if (!restaurantId) return;
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Permission requise", "Autorise l’accès à tes photos.");
+      Alert.alert("Permission requise", "Autorisez l’accès à vos photos.");
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -276,15 +278,15 @@ function RestaurantConsole() {
     }
     setFieldErrors(nextErrors);
     if (nextErrors.legalName || nextErrors.registrationNumber) {
-      setError("Complète les champs obligatoires ci-dessus.");
+      setError("Complétez les champs obligatoires ci-dessus.");
       return;
     }
     if (!docRef) {
-      setError("Ajoute un justificatif (registre, patente ou pièce équivalente).");
+      setError("Ajoutez un justificatif (registre, patente ou pièce équivalente).");
       return;
     }
     if (cooldownLeft > 0) {
-      setError(`Scan du document en cours — réessaie dans ${cooldownLeft} s.`);
+      setError(`Scan du document en cours. Réessayez dans ${cooldownLeft} s.`);
       return;
     }
     setBusy(true);
@@ -310,14 +312,14 @@ function RestaurantConsole() {
       ) {
         setAvReadyAt(Date.now() + AV_COOLDOWN_MS);
         setError(
-          "Document encore en scan antivirus. Réessaie dans quelques secondes."
+          "Document encore en scan antivirus. Réessayez dans quelques secondes."
         );
       } else if (
         err instanceof ApiError &&
         err.problem.code === "restaurant_kyc_invalid"
       ) {
         setError(
-          "Dossier incomplet : vérifie les champs et qu’au moins un document est joint."
+          "Dossier incomplet : vérifiez les champs et qu’au moins un document est joint."
         );
       } else {
         setError(getErrorMessage(err));
@@ -381,7 +383,7 @@ function RestaurantConsole() {
           err.problem.code === "outside_zone")
       ) {
         setError(
-          "Cette position n’est pas encore desservie. Choisis une adresse dans une zone couverte (ex. Yaoundé)."
+          "Cette position n’est pas encore desservie. Choisissez une adresse dans une zone couverte (ex. Yaoundé)."
         );
       } else {
         setError(getErrorMessage(err));
@@ -395,9 +397,9 @@ function RestaurantConsole() {
     if (!address.trim()) {
       setFieldErrors((current) => ({
         ...current,
-        address: "Indique l’adresse du restaurant.",
+        address: "Indiquez l’adresse du restaurant.",
       }));
-      setError("Indique l’adresse du restaurant.");
+      setError("Indiquez l’adresse du restaurant.");
       return;
     }
     await saveLocationAt(lat, lng, address.trim());
@@ -412,7 +414,7 @@ function RestaurantConsole() {
     const nextLng = known?.lng ?? profile?.lng ?? lng;
     if (!nextLat || !nextLng) {
       setTab("location");
-      setError("Enregistre d’abord une adresse dans une zone couverte.");
+      setError("Enregistrez d’abord une adresse dans une zone couverte.");
       return;
     }
     await saveLocationAt(nextLat, nextLng, nextAddress);
@@ -437,7 +439,7 @@ function RestaurantConsole() {
         err instanceof ApiError &&
         err.problem.code === "restaurant_hours_invalid"
       ) {
-        setError("Horaires invalides. Vérifie les créneaux.");
+        setError("Horaires invalides. Vérifiez les créneaux.");
       } else {
         setError(getErrorMessage(err));
       }
@@ -475,7 +477,7 @@ function RestaurantConsole() {
     if (Platform.OS !== "web") {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert("Permission requise", "Autorise l’accès à tes photos.");
+        Alert.alert("Permission requise", "Autorisez l’accès à vos photos.");
         return;
       }
     }
@@ -510,13 +512,13 @@ function RestaurantConsole() {
     if (!menuName.trim() || !Number.isFinite(price) || price < 0) {
       setFieldErrors((current) => ({
         ...current,
-        menuName: !menuName.trim() ? "Indique le nom du plat." : undefined,
+        menuName: !menuName.trim() ? "Indiquez le nom du plat." : undefined,
       }));
       setError("Nom et prix du plat requis.");
       return;
     }
     if (imageRef && imageCooldown > 0) {
-      setError(`Scan de la photo en cours — réessaie dans ${imageCooldown} s.`);
+      setError(`Scan de la photo en cours. Réessayez dans ${imageCooldown} s.`);
       return;
     }
     setBusy(true);
@@ -543,22 +545,22 @@ function RestaurantConsole() {
       setNotice(
         wasEditing
           ? "Plat mis à jour."
-          : "Plat publié. Tu peux en ajouter d’autres tout de suite."
+          : "Plat publié. Vous pouvez en ajouter d’autres tout de suite."
       );
     } catch (err) {
       if (err instanceof ApiError && err.problem.code === "menu_image_pending") {
         setImageAvReadyAt(Date.now() + AV_COOLDOWN_MS);
-        setError("Image encore en scan. Réessaie dans quelques secondes.");
+        setError("Image encore en scan. Réessayez dans quelques secondes.");
       } else if (
         err instanceof ApiError &&
         err.problem.code === "menu_image_invalid"
       ) {
-        setError("Photo invalide. Re-uploade une image via le bouton photo.");
+        setError("Photo invalide. Renvoyez une image avec le bouton photo.");
       } else if (
         err instanceof ApiError &&
         err.problem.code === "menu_item_invalid"
       ) {
-        setError("Article invalide. Vérifie le nom et un prix positif.");
+        setError("Article invalide. Vérifiez le nom et indiquez un prix positif.");
       } else {
         setError(getErrorMessage(err));
       }
@@ -606,8 +608,8 @@ function RestaurantConsole() {
             Restaurant introuvable
           </Text>
           <Text className="mb-6 text-center text-[16px] text-ink-muted">
-            Le JWT ne contient pas d’identifiant restaurant (`sub` REST-…).
-            Reconnecte-toi ou contacte le support.
+            Votre session ne contient pas d’identifiant restaurant.
+            Reconnectez-vous ou contactez le support.
           </Text>
           <Button label="Se déconnecter" variant="outline" onPress={onLogout} />
         </SafeAreaView>
@@ -735,11 +737,15 @@ function RestaurantConsole() {
                     Compte restaurant introuvable
                   </Text>
                   <Text className="mt-1 text-[15px] font-medium text-ink-soft">
-                    Reconnecte-toi avec le rôle restaurant pour valider les
-                    commandes.
+                    Reconnectez-vous avec votre compte restaurant pour valider
+                    les commandes.
                   </Text>
                 </View>
               )
+            ) : null}
+
+            {tab === "reviews" && restaurantId ? (
+              <RestaurantReviewsPanel restaurantId={restaurantId} />
             ) : null}
 
             {tab === "kyc" ? (
@@ -750,7 +756,7 @@ function RestaurantConsole() {
                   kycStatus === "validated"
                     ? "Déjà validé. Menu, horaires et adresse se changent dans leurs onglets, sans renvoyer ce dossier."
                     : kycStatus === "submitted"
-                      ? "Déjà transmis. Tu peux avancer sur le menu et l’adresse pendant la revue."
+                      ? "Déjà transmis. Vous pouvez avancer sur le menu et l’adresse pendant la revue."
                       : "Obligatoire pour la visibilité publique. Un justificatif (registre, patente…) est requis."
                 }
               >
@@ -782,7 +788,7 @@ function RestaurantConsole() {
                       </View>
                       <Text className="text-[14px] font-medium leading-4 text-ink-soft">
                         {kycStatus === "validated"
-                          ? "Pour changer un plat, une photo, les horaires ou l’adresse, ouvre l’onglet correspondant — le dossier validé n’est pas renvoyé."
+                          ? "Pour changer un plat, une photo, les horaires ou l’adresse, ouvrez l’onglet correspondant — le dossier validé n’est pas renvoyé."
                           : "La revue est en cours. Menu, horaires et adresse restent éditables tout de suite."}
                       </Text>
                       <View className="flex-row flex-wrap gap-2">
@@ -891,7 +897,7 @@ function RestaurantConsole() {
                           {docRef
                             ? scanning
                               ? "Vérification antivirus en cours"
-                              : "Tu peux le remplacer si besoin"
+                              : "Vous pouvez le remplacer si besoin"
                             : "Registre de commerce, patente ou pièce équivalente"}
                         </Text>
                       </View>
@@ -924,7 +930,7 @@ function RestaurantConsole() {
                       </View>
                     ) : docRef ? (
                       <Text className="mt-2.5 text-[14px] font-semibold text-success">
-                        Document prêt — tu peux envoyer le dossier.
+                        Document prêt — vous pouvez envoyer le dossier.
                       </Text>
                     ) : null}
                   </View>
@@ -963,7 +969,7 @@ function RestaurantConsole() {
               <StepCard
                 step={2}
                 title="Localisation"
-                subtitle="Indépendante du KYC. Hors zone couverte → refus. Même après validation, reconfirme l’adresse pour activer."
+                subtitle="Indépendante du KYC. Une adresse hors zone couverte est refusée. Même après validation, reconfirmez l’adresse pour activer le restaurant."
               >
                 <View className="gap-4">
                   <TextField
@@ -1096,7 +1102,7 @@ function RestaurantConsole() {
                     </View>
                   ) : (
                     <Text className="text-[15px] font-medium leading-5 text-ink-soft">
-                      Aucun plat pour l’instant. Ajoute-en un — il restera privé
+                      Aucun plat pour l’instant. Ajoutez-en un — il restera privé
                       tant que le restaurant n’est pas visible.
                     </Text>
                   )}
@@ -1222,12 +1228,12 @@ function ActivationBanner({
         ? "Dossier en revue"
         : "Pas encore visible";
   const body = rejected
-    ? "Corrige tes pièces puis resoumets le dossier. Horaires et menu restent accessibles."
+    ? "Corrigez vos pièces puis renvoyez le dossier. Horaires et menu restent accessibles."
     : validatedWaitingFlip
-      ? "Le dossier est validé. Reconfirme l’adresse pour activer le restaurant."
+      ? "Le dossier est validé. Reconfirmez l’adresse pour activer le restaurant."
       : inReview
-        ? "L’équipe vérifie tes pièces. Horaires et menu restent accessibles — tu n’es pas encore visible."
-        : "Envoie le dossier et l’adresse pour apparaître. Tu peux déjà régler horaires et menu.";
+        ? "L’équipe vérifie vos pièces. Horaires et menu restent accessibles — votre restaurant n’est pas encore visible."
+        : "Envoyez le dossier et l’adresse pour apparaître. Vous pouvez déjà régler horaires et menu.";
 
   return (
     <View className="mx-[22px] mb-3 rounded-[18px] border border-amber/35 bg-amber/12 px-4 py-3.5">

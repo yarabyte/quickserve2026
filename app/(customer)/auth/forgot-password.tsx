@@ -96,14 +96,14 @@ export default function ForgotPassword() {
               Mot de passe oublié ?
             </Text>
             <Text className="mb-5 px-2 text-[16px] leading-[1.4] text-white/75">
-              Indique ton e-mail pour recevoir un code de réinitialisation.
+              Indiquez votre e-mail pour recevoir un code de réinitialisation.
             </Text>
 
             <View className="rounded-[22px] bg-cream-card px-5 pb-6 pt-5">
               <TextField
                 label="E-mail"
                 icon={<Mail size={20} />}
-                placeholder="toi@exemple.com"
+                placeholder="vous@exemple.com"
                 value={email}
                 onChangeText={(v) => {
                   setEmail(v);
@@ -127,7 +127,7 @@ export default function ForgotPassword() {
                 onPress={() => router.back()}
                 className="mt-5 text-center text-[16px] text-ink-muted"
               >
-                Tu t’en souviens ?{" "}
+                Vous vous en souvenez ?{" "}
                 <Text className="font-bold text-ink">Se connecter</Text>
               </Text>
             </View>

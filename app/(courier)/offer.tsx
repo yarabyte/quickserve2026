@@ -1,9 +1,10 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
-import { Alert, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Alert, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Clock } from "@/components/icons";
+import { Text } from "@/components/ui/Text";
+import { colors } from "@/lib/design/tokens";
 import { Button } from "@/components/ui/Button";
 import { CountdownRing } from "@/components/ui/CountdownRing";
 import { getErrorMessage } from "@/context/AuthContext";
@@ -13,10 +14,12 @@ import {
   useCourierSession,
 } from "@/context/CourierSessionContext";
 import { ApiError, secondsUntil } from "@/lib/api/client";
+import { resolveCourierRoute } from "@/lib/courier/resolveCourierRoute";
 import { formatDistanceM, formatPrice } from "@/lib/format";
 import { stopNavSpeech } from "@/lib/navSpeech";
 
 export default function CourierOffer() {
+  const insets = useSafeAreaInsets();
   const { speakNav } = useCourierPrefs();
   const {
     incomingOffer,
@@ -32,12 +35,18 @@ export default function CourierOffer() {
   useEffect(() => {
     // After accept, context navigates to pickup while clearing/keeping offer —
     // never bounce back to home mid-accept.
+    // An active mission always wins over the offer screen: send the courier to
+    // that mission instead of leaving an empty transparent modal on top. While
+    // our own accept is in flight, the session context does the navigation.
+    if (mission) {
+      if (!acceptingRef.current) router.replace(resolveCourierRoute(mission));
+      return;
+    }
     if (!incomingOffer) {
-      if (acceptingRef.current || mission) return;
+      if (acceptingRef.current) return;
       router.replace("/(courier)/home");
       return;
     }
-    if (mission) return;
     if (spokenOfferId.current === incomingOffer.id) return;
     spokenOfferId.current = incomingOffer.id;
     const fare =
@@ -57,6 +66,9 @@ export default function CourierOffer() {
     : DEFAULT_OFFER_SECONDS;
 
   const decline = async () => {
+    // The countdown may end while the courier's accept is in flight: the
+    // accept decides, and the session context navigates.
+    if (acceptingRef.current || actionBusy) return;
     stopNavSpeech();
     await refuseOffer();
     if (router.canGoBack()) router.back();
@@ -102,9 +114,9 @@ export default function CourierOffer() {
         }
         if (err.problem.code === "invalid_decision") {
           Alert.alert(
-            "Réessaie",
+            "Réessayez",
             err.problem.userMessage ||
-              "Impossible d’enregistrer ta décision. Réessaie."
+              "Impossible d’enregistrer votre décision. Réessayez."
           );
           return;
         }
@@ -115,7 +127,7 @@ export default function CourierOffer() {
         /network|internet|timeout|Failed to fetch|Network request failed/i.test(
           msg
         )
-          ? "Pas de connexion. Vérifie ton réseau puis réessaie d’accepter."
+          ? "Pas de connexion. Vérifiez votre réseau puis réessayez d’accepter."
           : msg
       );
     }
@@ -128,104 +140,127 @@ export default function CourierOffer() {
       ? incomingOffer.pickupDistanceM + incomingOffer.dropoffDistanceM
       : undefined);
 
+  const hasTip = (incomingOffer.tip ?? 0) > 0;
+  const metaParts = [
+    incomingOffer.etaMinutes != null ? `≈ ${incomingOffer.etaMinutes} min` : "",
+    totalDistance != null ? formatDistanceM(totalDistance) : "",
+    incomingOffer.paymentMethod === "cash" ? "Paiement en espèces" : "",
+  ].filter(Boolean);
+  const summary = [
+    incomingOffer.pickupName || "Restaurant",
+    incomingOffer.pickupDistanceM != null
+      ? `récupération à ${formatDistanceM(incomingOffer.pickupDistanceM)}`
+      : "",
+    incomingOffer.dropoffAddress ? `livraison ${incomingOffer.dropoffAddress}` : "",
+    incomingOffer.dropoffDistanceM != null
+      ? `à ${formatDistanceM(incomingOffer.dropoffDistanceM)}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
   return (
     <View className="flex-1 bg-night-bg">
-      <LinearGradient
-        colors={["#1E1712", "#17120E", "#0E0C0B"]}
-        style={{ position: "absolute", inset: 0 }}
-      />
-
-      <SafeAreaView className="flex-1 justify-end" edges={["bottom"]}>
-        <View
-          className="mx-3 mb-3 rounded-[28px] border border-night-border bg-night-cardAlt p-[22px]"
-          style={{
-            shadowColor: "#000",
-            shadowOpacity: 0.45,
-            shadowRadius: 30,
-            shadowOffset: { width: 0, height: -16 },
-          }}
-        >
-          <View className="mb-[18px] flex-row items-center justify-between">
-            <View className="min-w-0 flex-1 pr-3">
-              <Text className="text-[15px] font-extrabold tracking-wide text-amber">
-                NOUVELLE COMMANDE
-              </Text>
-              <Text className="mt-1 text-[34px] font-extrabold tracking-tight text-cloud">
-                {incomingOffer.fare != null
-                  ? formatPrice(incomingOffer.fare)
-                  : "—"}
-              </Text>
-              <Text className="mt-0.5 text-[15px] font-semibold text-cloud-muted">
-                Réponds avant expiration de la vague
-              </Text>
-            </View>
-            <CountdownRing seconds={seconds} onComplete={() => void decline()} />
+      <ScrollView
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: "flex-end",
+          paddingTop: insets.top + 8,
+          paddingBottom: Math.max(insets.bottom, 12) + 12,
+        }}
+        className="px-screen"
+      >
+        <View className="mb-3 flex-row items-center justify-between">
+          <View className="self-start rounded-full bg-night-wellBrand px-3 py-1.5">
+            <Text className="text-small font-extrabold text-amber">Nouvelle course</Text>
           </View>
-
-          <View className="mb-[18px] rounded-2xl bg-night-card p-4">
-            <View className="flex-row items-start gap-3">
-              <View className="items-center pt-[3px]">
-                <View className="h-[11px] w-[11px] rounded-full bg-brand" />
-                <View className="my-0.5 h-[26px] w-0.5 bg-night-border" />
-                <View className="h-[11px] w-[11px] rounded-[3px] bg-cloud" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-[16px] font-extrabold text-cloud">
-                  {incomingOffer.pickupName || "Restaurant"}
-                </Text>
-                <Text className="mb-3.5 text-[15px] font-semibold text-cloud-muted">
-                  Récupération
-                  {incomingOffer.pickupDistanceM != null
-                    ? ` · ${formatDistanceM(incomingOffer.pickupDistanceM)}`
-                    : ""}
-                  {incomingOffer.pickupAddress
-                    ? ` · ${incomingOffer.pickupAddress}`
-                    : ""}
-                </Text>
-                <Text className="text-[16px] font-extrabold text-cloud">
-                  {incomingOffer.dropoffAddress || "Adresse client"}
-                </Text>
-                <Text className="text-[15px] font-semibold text-cloud-muted">
-                  Livraison
-                  {incomingOffer.dropoffDistanceM != null
-                    ? ` · ${formatDistanceM(incomingOffer.dropoffDistanceM)}`
-                    : ""}
-                </Text>
-              </View>
-            </View>
-            {incomingOffer.etaMinutes != null || totalDistance != null ? (
-              <View className="mt-3.5 flex-row items-center gap-2 border-t border-night-border pt-3">
-                <Clock size={16} color="#A99C89" />
-                <Text className="text-[15px] font-bold text-cloud-muted">
-                  {incomingOffer.etaMinutes != null
-                    ? `≈ ${incomingOffer.etaMinutes} min`
-                    : ""}
-                  {incomingOffer.etaMinutes != null && totalDistance != null
-                    ? " · "
-                    : ""}
-                  {totalDistance != null ? formatDistanceM(totalDistance) : ""}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          <Button
-            label="Accepter"
-            onPress={() => void accept()}
-            variant="success"
-            loading={actionBusy}
-            disabled={actionBusy}
-          />
-          <Button
-            label="Refuser"
-            onPress={() => void decline()}
-            variant="ghost"
-            size="md"
-            className="mt-2"
-            disabled={actionBusy}
-          />
+          <CountdownRing seconds={seconds} onComplete={() => void decline()} />
         </View>
-      </SafeAreaView>
+        <Text
+          accessibilityLabel={
+            incomingOffer.fare != null
+              ? `Gain : ${formatPrice(incomingOffer.fare)}`
+              : "Gain non précisé"
+          }
+          className="text-displayLg font-extrabold text-cloud"
+        >
+          {incomingOffer.fare != null ? formatPrice(incomingOffer.fare) : "—"}
+        </Text>
+        {hasTip ? (
+          <Text className="mt-0.5 text-small font-semibold text-success">
+            {`dont ${formatPrice(incomingOffer.tip ?? 0)} de pourboire`}
+          </Text>
+        ) : null}
+        <Text className="mb-4 mt-1 text-small font-medium text-cloud-muted">
+          Répondez avant la fin du compte à rebours.
+        </Text>
+
+        <View
+          accessible
+          accessibilityLabel={summary}
+          className="mb-4 rounded-card border border-night-border bg-night-card p-4"
+        >
+          <View className="flex-row items-stretch gap-3.5">
+            <View className="items-center py-1.5">
+              <View className="h-3 w-3 rounded-full bg-brand" />
+              <View className="my-1 w-0.5 flex-1 bg-night-border" />
+              <View className="h-3 w-3 rounded-[3px] bg-cloud" />
+            </View>
+            <View className="min-w-0 flex-1">
+              <Text className="text-caption font-bold text-cloud-faint">Récupération</Text>
+              <Text numberOfLines={1} className="text-bodyLg font-extrabold text-cloud">
+                {incomingOffer.pickupName || "Restaurant"}
+              </Text>
+              {incomingOffer.pickupAddress ? (
+                <Text numberOfLines={2} className="text-small font-medium text-cloud-muted">
+                  {incomingOffer.pickupAddress}
+                </Text>
+              ) : null}
+              {incomingOffer.pickupDistanceM != null ? (
+                <Text className="mt-0.5 text-small font-extrabold text-amber">
+                  {`À ${formatDistanceM(incomingOffer.pickupDistanceM)} de vous`}
+                </Text>
+              ) : null}
+
+              <Text className="mt-4 text-caption font-bold text-cloud-faint">Livraison</Text>
+              <Text numberOfLines={2} className="text-bodyLg font-extrabold text-cloud">
+                {incomingOffer.dropoffAddress || "Adresse du client"}
+              </Text>
+              {incomingOffer.dropoffDistanceM != null ? (
+                <Text className="mt-0.5 text-small font-extrabold text-amber">
+                  {`À ${formatDistanceM(incomingOffer.dropoffDistanceM)} du restaurant`}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          {metaParts.length ? (
+            <View className="mt-4 flex-row items-center gap-2 border-t border-night-border pt-3">
+              <Clock size={16} color={colors.cloudMuted} />
+              <Text className="min-w-0 flex-1 text-small font-bold text-cloud-muted">
+                {metaParts.join(" · ")}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <Button
+          label="Accepter la course"
+          onPress={() => void accept()}
+          variant="primary"
+          loading={actionBusy}
+          disabled={actionBusy}
+        />
+        <Button
+          label="Refuser"
+          onPress={() => void decline()}
+          variant="night"
+          size="md"
+          className="mt-2.5"
+          disabled={actionBusy}
+        />
+      </ScrollView>
     </View>
   );
 }

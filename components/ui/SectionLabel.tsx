@@ -9,6 +9,7 @@ export function SectionLabel({
 }) {
   return (
     <Text
+      accessibilityRole="header"
       className={`mb-3 text-[14px] font-extrabold tracking-[1px] ${
         tone === "night" ? "text-amber" : "text-ink-muted"
       }`}

@@ -1,0 +1,40 @@
+// UNCOMPILED / UNVERIFIED template. Modelled on node_modules/expo-speech/android/build.gradle.
+//
+// Place the AAR you downloaded from
+//   https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4
+// into  modules/sherpa-tts/android/libs/  (the exact asset name was not verified: the
+// release page lists ~315 assets, pick the Android AAR that bundles the JNI libs and
+// the Kotlin API, and fix the file name below).
+//
+// Known Gradle limitation to check first: "Direct local .aar file dependencies are not
+// supported when building an AAR" can appear when a library module depends on a local
+// AAR through files(). If it does, use a flatDir repository (below) or publish the AAR
+// to a local maven repository and depend on its coordinates.
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.sherpatts'
+version = '0.0.1'
+
+android {
+  namespace "expo.modules.sherpatts"
+  defaultConfig {
+    versionCode 1
+    versionName "0.0.1"
+    ndk {
+      // Ship 64-bit only unless you need armeabi-v7a devices: each ABI adds ~10+ MB (unverified).
+      abiFilters "arm64-v8a"
+    }
+  }
+}
+
+repositories {
+  flatDir { dirs 'libs' }
+}
+
+dependencies {
+  implementation(name: 'sherpa-onnx-2.0.4', ext: 'aar') // adjust to the real file name
+}

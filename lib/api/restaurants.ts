@@ -11,6 +11,8 @@ export type DiscoveryRestaurant = {
   distance_m: number;
   prep_time_sec: number;
   open_now: boolean;
+  /** Moyenne des notes clients (absente tant qu'aucun avis). */
+  rating?: number;
   rating_count: number;
   /** Photo du restaurant. Absente quand le partenaire n’en a pas envoyé. */
   cover_image_url?: string | null;

@@ -277,7 +277,7 @@ export default function Search() {
             title="Aucun résultat"
             subtitle={
               query.trim()
-                ? `Rien pour « ${query.trim()} ». Essaie le nom d’un restaurant ou d’un plat.`
+                ? `Rien pour « ${query.trim()} ». Essayez le nom d’un restaurant ou d’un plat.`
                 : "Aucun restaurant à proximité pour le moment."
             }
             actionLabel={hasActiveFilters ? "Effacer les filtres" : "Retour à l'accueil"}

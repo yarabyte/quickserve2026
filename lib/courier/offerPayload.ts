@@ -160,9 +160,17 @@ export type CourierPushKind =
   | "rest"
   | "unknown";
 
+export type OfferGoneReason = "cancelled" | "expired" | "taken";
+
 export function classifyCourierPush(
   raw: Record<string, unknown> | null | undefined
-): { kind: CourierPushKind; offer?: IncomingOffer; offerId?: string } {
+): {
+  kind: CourierPushKind;
+  offer?: IncomingOffer;
+  offerId?: string;
+  /** Why an offer is gone. Only "cancelled" can concern a mission in progress. */
+  goneReason?: OfferGoneReason;
+} {
   const data = asRecord(raw);
   if (!data) return { kind: "unknown" };
   const event = eventOf(data);
@@ -176,7 +184,13 @@ export function classifyCourierPush(
     event.includes("attribu") ||
     event.includes("taken")
   ) {
-    return { kind: "offer_gone", offerId };
+    const goneReason: OfferGoneReason =
+      event.includes("cancelled") || event.includes("canceled")
+        ? "cancelled"
+        : event.includes("expired")
+          ? "expired"
+          : "taken";
+    return { kind: "offer_gone", offerId, goneReason };
   }
   if (event.includes("kyc")) return { kind: "kyc" };
   if (event.includes("safety") || event.includes("sos") || event.includes("alerte")) {

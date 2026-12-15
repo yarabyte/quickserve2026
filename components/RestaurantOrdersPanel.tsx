@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { RestaurantDeliverySettings } from "@/components/RestaurantDeliverySettings";
 import { getErrorMessage } from "@/context/AuthContext";
@@ -7,6 +7,8 @@ import { ApiError } from "@/lib/api/client";
 import {
   acceptRestaurantOrder,
   acknowledgeKitchenTicket,
+  createLatestGate,
+  createOrderActionGuard,
   getOwnRestaurantMenu,
   getPickupCode,
   getRestaurantOrder,
@@ -67,7 +69,11 @@ function formatDue(iso?: string) {
 }
 
 function isIncoming(status: string) {
-  return status === "PAID" || status === "PAYMENT_PENDING";
+  return status === "PAID";
+}
+
+function isAwaitingPayment(status: string) {
+  return status === "PAYMENT_PENDING";
 }
 
 function isInKitchen(status: string) {
@@ -91,7 +97,9 @@ export function RestaurantOrdersPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [readyNotice, setReadyNotice] = useState("");
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
+  const guardRef = useRef(createOrderActionGuard());
+  const gateRef = useRef(createLatestGate());
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [replaceTarget, setReplaceTarget] = useState<{
@@ -106,6 +114,10 @@ export function RestaurantOrdersPanel({
   });
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
+    const gate = gateRef.current;
+    // Polls never stack: skip when a load is already running.
+    const token = gate.start(!!opts?.silent);
+    if (token == null) return;
     if (!opts?.silent) setError("");
     try {
       const [all, paid, delivered, tickets] = await Promise.all([
@@ -119,12 +131,15 @@ export function RestaurantOrdersPanel({
         }).catch(() => []),
         listKitchenTickets(restaurantId).catch(() => []),
       ]);
+      // A newer load was started meanwhile: its result wins, drop this one.
+      if (!gate.isLatest(token)) return;
       const merged = mergeOrders([all, paid, delivered, tickets]);
       setOrders(merged);
       void publishTestInbox(merged.filter((order) => order.status === "READY"));
     } catch (err) {
-      if (!opts?.silent) setError(getErrorMessage(err));
+      if (!opts?.silent && gate.isLatest(token)) setError(getErrorMessage(err));
     } finally {
+      gate.end();
       setLoading(false);
     }
   }, [restaurantId]);
@@ -137,12 +152,35 @@ export function RestaurantOrdersPanel({
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load({ silent: true }), 5000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const stop = () => {
+      if (timer) clearInterval(timer);
+      timer = null;
+    };
+    const start = () => {
+      if (!timer) timer = setInterval(() => void load({ silent: true }), 5000);
+    };
+    if (AppState.currentState === "active") start();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void load({ silent: true });
+        start();
+      } else {
+        stop();
+      }
+    });
+    return () => {
+      stop();
+      sub.remove();
+    };
   }, [load]);
 
   const incoming = useMemo(
     () => orders.filter((order) => isIncoming(order.status)),
+    [orders]
+  );
+  const awaitingPayment = useMemo(
+    () => orders.filter((order) => isAwaitingPayment(order.status)),
     [orders]
   );
   const kitchen = useMemo(
@@ -164,26 +202,53 @@ export function RestaurantOrdersPanel({
     return detail;
   };
 
-  const run = async (orderId: string, action: () => Promise<unknown>) => {
-    setBusyId(orderId);
+  /**
+   * Runs one action on an order under a per-order lock. `action` is the name
+   * the idempotency keys are scoped to. The callback gets `keyFor(scope?)`;
+   * it may return `{ outcomeError }` when it swallowed a failure itself, so the
+   * keys are kept for a retry.
+   */
+  const run = async (
+    orderId: string,
+    actionName: string,
+    action: (keyFor: (scope?: string) => string) => Promise<unknown>
+  ) => {
+    const guard = guardRef.current;
+    if (!guard.tryAcquire(orderId)) return;
+    setBusyIds((prev) => new Set(prev).add(orderId));
     setError("");
+    let failure: unknown;
     try {
-      await action();
+      const result = await action((scope) =>
+        guard.keyFor(orderId, actionName, scope)
+      );
+      if (result && typeof result === "object" && "outcomeError" in result) {
+        failure = (result as { outcomeError: unknown }).outcomeError;
+      }
       await load();
     } catch (err) {
+      failure = err;
       setError(getErrorMessage(err));
     } finally {
-      setBusyId(null);
+      guard.settle(orderId, actionName, failure);
+      guard.release(orderId);
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(orderId);
+        return next;
+      });
     }
   };
 
   const onAccept = (order: RestaurantOrder) => {
-    void run(order.id, async () => {
+    if (order.status !== "PAID") return;
+    void run(order.id, "accept", async (keyFor) => {
       await hydrate(order);
       const accepted = await acceptRestaurantOrder(
         restaurantId,
         order.id,
-        prepMin * 60
+        prepMin * 60,
+        keyFor()
       );
       try {
         await acknowledgeKitchenTicket(restaurantId, order.id);
@@ -198,13 +263,13 @@ export function RestaurantOrdersPanel({
 
   const onReject = (order: RestaurantOrder, reason: string) => {
     setRejectingId(null);
-    void run(order.id, () =>
-      rejectRestaurantOrder(restaurantId, order.id, reason)
+    void run(order.id, "reject", (keyFor) =>
+      rejectRestaurantOrder(restaurantId, order.id, reason, keyFor())
     );
   };
 
   const onAdvance = (order: RestaurantOrder, status: "PREPARING" | "READY") => {
-    void run(order.id, () =>
+    void run(order.id, `advance-${status}`, () =>
       updateRestaurantOrderStatus(
         restaurantId,
         order.id,
@@ -214,17 +279,24 @@ export function RestaurantOrdersPanel({
     );
   };
 
-  const dispatchReady = async (orderId: string) => {
+  const dispatchReady = async (
+    orderId: string,
+    keyFor: (scope?: string) => string
+  ) => {
     try {
-      const wave = await dispatchUntilOffered(orderId);
+      const wave = await dispatchUntilOffered(orderId, (step) =>
+        keyFor(`wave${step}`)
+      );
       setReadyNotice(summarizeDispatch(wave));
+      return undefined;
     } catch (err) {
       setReadyNotice(`Commande prête. Dispatch : ${getErrorMessage(err)}`);
+      return { outcomeError: err };
     }
   };
 
   const onMarkReady = (order: RestaurantOrder) => {
-    void run(order.id, async () => {
+    void run(order.id, "ready", async (keyFor) => {
       const latest =
         (await getRestaurantOrder(restaurantId, order.id)) ?? order;
       if (latest.status === "COURIER_ASSIGNED" || latest.status === "AT_RESTAURANT") {
@@ -232,8 +304,7 @@ export function RestaurantOrdersPanel({
       }
       if (latest.status === "READY") {
         void publishTestInbox([latest]);
-        await dispatchReady(latest.id);
-        return;
+        return dispatchReady(latest.id, keyFor);
       }
       if (latest.status === "ACCEPTED") {
         try {
@@ -268,8 +339,7 @@ export function RestaurantOrdersPanel({
             status: "READY",
           };
         void publishTestInbox([ready]);
-        await dispatchReady(ready.id);
-        return;
+        return dispatchReady(ready.id, keyFor);
       }
       await updateRestaurantOrderStatus(
         restaurantId,
@@ -283,7 +353,7 @@ export function RestaurantOrdersPanel({
           status: "READY",
         };
       void publishTestInbox([ready]);
-      await dispatchReady(ready.id);
+      return dispatchReady(ready.id, keyFor);
     });
   };
 
@@ -306,7 +376,7 @@ export function RestaurantOrdersPanel({
           Valider les commandes
         </Text>
         <Text className="mt-1 text-[15px] font-medium leading-5 text-ink-soft">
-          Accepte la commande, prépare-la, puis appuie sur Terminé. C’est
+          Acceptez la commande, préparez-la, puis appuyez sur Terminé. C’est
           seulement à ce moment-là qu’elle apparaît chez le livreur.
         </Text>
         <Text className="mt-3 text-[14px] font-bold uppercase tracking-wide text-ink-muted">
@@ -361,7 +431,7 @@ export function RestaurantOrdersPanel({
             <OrderCard
               key={order.id}
               order={order}
-              busy={busyId === order.id}
+              busy={busyIds.has(order.id)}
               primaryLabel={`Accepter · ${prepMin} min`}
               onPrimary={() => onAccept(order)}
               secondaryLabel={rejectingId === order.id ? "Annuler" : "Refuser"}
@@ -382,13 +452,13 @@ export function RestaurantOrdersPanel({
                 <LineAdjust
                   order={order}
                   menu={menu}
-                  busy={busyId === order.id}
+                  busy={busyIds.has(order.id)}
                   replacing={
                     replaceTarget?.orderId === order.id ? replaceTarget.lineId : null
                   }
                   onRemove={(line) => {
                     if (line.lineId == null) return;
-                    void run(order.id, () =>
+                    void run(order.id, "adjust", () =>
                       proposeItemAdjustment(restaurantId, order.id, {
                         line_id: line.lineId!,
                         action: "remove",
@@ -403,7 +473,7 @@ export function RestaurantOrdersPanel({
                     if (!replaceTarget) return;
                     const lineId = replaceTarget.lineId;
                     setReplaceTarget(null);
-                    void run(order.id, () =>
+                    void run(order.id, "adjust", () =>
                       proposeItemAdjustment(restaurantId, order.id, {
                         line_id: lineId,
                         action: "replace",
@@ -418,6 +488,19 @@ export function RestaurantOrdersPanel({
         )}
       </Section>
 
+      {awaitingPayment.length ? (
+        <Section title="En attente de paiement" count={awaitingPayment.length}>
+          {awaitingPayment.map((order) => (
+            <OrderCard
+              key={order.id}
+              order={order}
+              busy={false}
+              footnote="Le paiement n’est pas encore confirmé. Vous pourrez accepter cette commande dès qu’il le sera."
+            />
+          ))}
+        </Section>
+      ) : null}
+
       {kitchen.length ? (
         <Section title="En cuisine" count={kitchen.length}>
           {kitchen.map((order) => {
@@ -427,8 +510,8 @@ export function RestaurantOrdersPanel({
               <OrderCard
                 key={order.id}
                 order={order}
-                busy={busyId === order.id}
-                error={busyId === order.id || canFinish ? error : ""}
+                busy={busyIds.has(order.id)}
+                error={busyIds.has(order.id) || canFinish ? error : ""}
                 footnote={
                   order.status === "READY"
                     ? "Prête. La commande vient d’apparaître chez les livreurs en ligne."
@@ -458,7 +541,7 @@ export function RestaurantOrdersPanel({
                     <LineAdjust
                       order={order}
                       menu={menu}
-                      busy={busyId === order.id}
+                      busy={busyIds.has(order.id)}
                       replacing={
                         replaceTarget?.orderId === order.id
                           ? replaceTarget.lineId
@@ -466,7 +549,7 @@ export function RestaurantOrdersPanel({
                       }
                       onRemove={(line) => {
                         if (line.lineId == null) return;
-                        void run(order.id, () =>
+                        void run(order.id, "adjust", () =>
                           proposeItemAdjustment(restaurantId, order.id, {
                             line_id: line.lineId!,
                             action: "remove",
@@ -484,7 +567,7 @@ export function RestaurantOrdersPanel({
                         if (!replaceTarget) return;
                         const lineId = replaceTarget.lineId;
                         setReplaceTarget(null);
-                        void run(order.id, () =>
+                        void run(order.id, "adjust", () =>
                           proposeItemAdjustment(restaurantId, order.id, {
                             line_id: lineId,
                             action: "replace",
@@ -507,13 +590,13 @@ export function RestaurantOrdersPanel({
             <OrderCard
               key={order.id}
               order={order}
-              busy={busyId === order.id}
+              busy={busyIds.has(order.id)}
               footnote="Note le livreur une fois la commande remise."
               extra={
                 <CourierRating
-                  busy={busyId === order.id}
+                  busy={busyIds.has(order.id)}
                   onSubmit={(scores) =>
-                    void run(order.id, () =>
+                    void run(order.id, "rate", () =>
                       rateOrderCourier(restaurantId, order.id, scores)
                     )
                   }

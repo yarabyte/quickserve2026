@@ -1,4 +1,6 @@
-import { authedRequest, authedUpload } from "@/lib/api/client";
+import { ApiError, authedRequest, authedUpload } from "@/lib/api/client";
+import { parseNavigationResponse } from "@/lib/nav/parse";
+import type { NavRoute } from "@/lib/nav/types";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
 
 export type MediaUpload = {
@@ -112,6 +114,9 @@ export type NavigationPoint = {
   lat: number;
   lng: number;
   address?: string;
+  /** Present when the backend returns a real route (geometry + steps). */
+  route?: NavRoute;
+  origin?: { lat: number; lng: number };
 };
 
 export type RouteStopKind = "pickup" | "dropoff";
@@ -436,18 +441,23 @@ export function liftCourierRest() {
   }).then(normalizeCourierRest);
 }
 
-export function declareCashRemittance(amount: number, currency = "XAF") {
+export function declareCashRemittance(
+  amount: number,
+  currency = "XAF",
+  idempotencyKey: string = newIdempotencyKey()
+) {
   return authedRequest<CashRemittance>("/cash/remittances", {
     method: "POST",
     body: { amount, currency },
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
   });
 }
 
 export function respondToOffer(
   offerId: string,
   accept: boolean,
-  reason?: string
+  reason?: string,
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   const body: { action: "accept" | "refuse"; reason?: string } = {
     action: accept ? "accept" : "refuse",
@@ -458,7 +468,7 @@ export function respondToOffer(
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -498,14 +508,15 @@ export function updateMissionStatus(
     reason?: string;
     lat?: number;
     lng?: number;
-  }
+  },
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<Mission>(
     `/missions/${encodeURIComponent(missionId)}/status`,
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -525,9 +536,20 @@ export function getMissionNavigation(
   to?: "restaurant" | "client"
 ) {
   const qs = to ? `?to=${to}` : "";
-  return authedRequest<NavigationPoint>(
+  return authedRequest<unknown>(
     `/missions/${encodeURIComponent(missionId)}/navigation${qs}`
-  );
+  ).then((raw) => {
+    const parsed = parseNavigationResponse(raw);
+    if (!parsed) {
+      throw new ApiError({
+        status: 422,
+        code: "navigation_invalid",
+        userMessage: "Itinéraire indisponible pour le moment.",
+        raw: {},
+      });
+    }
+    return { ...parsed, mission_id: parsed.mission_id || missionId } as NavigationPoint;
+  });
 }
 
 export function getMissionRoutePlan(missionId: string) {
@@ -539,14 +561,15 @@ export function getMissionRoutePlan(missionId: string) {
 
 export function submitPickupProof(
   orderId: string,
-  body: { mission_id: string; code: string }
+  body: { mission_id: string; code: string },
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<{ order_id?: string; verified?: boolean }>(
     `/orders/${encodeURIComponent(orderId)}/pickup-proof`,
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -563,21 +586,23 @@ export function submitDeliveryProof(
     captured_at?: string;
     device_fingerprint?: string;
     device_signature?: string;
-  }
+  },
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<DeliveryProof>(
     `/orders/${encodeURIComponent(orderId)}/delivery-proof`,
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
 
 export function uploadDeliveryProofPhoto(
   orderId: string,
-  input: { fileUri: string; mimeType: string; fileName?: string }
+  input: { fileUri: string; mimeType: string; fileName?: string },
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedUpload<MediaUpload>(
     `/orders/${encodeURIComponent(orderId)}/delivery-proof/photo`,
@@ -585,7 +610,7 @@ export function uploadDeliveryProofPhoto(
       fileUri: input.fileUri,
       mimeType: input.mimeType,
       fileName: input.fileName,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -593,14 +618,15 @@ export function uploadDeliveryProofPhoto(
 export function reportClientAbsent(
   orderId: string,
   action: "start" | "fail",
-  note?: string
+  note?: string,
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<unknown>(
     `/orders/${encodeURIComponent(orderId)}/exceptions/client_absent`,
     {
       method: "POST",
       body: note ? { action, note } : { action },
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }

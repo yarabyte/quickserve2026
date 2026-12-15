@@ -40,6 +40,8 @@ const VARIANT_STYLES: Record<
   },
 };
 
+const MIN_TOUCH_TARGET = { minHeight: 44 } as const;
+
 export function Button({
   label,
   onPress,
@@ -49,6 +51,8 @@ export function Button({
   disabled = false,
   size = "lg",
   className = "",
+  accessibilityLabel,
+  accessibilityHint,
 }: {
   label: string;
   onPress?: () => void;
@@ -58,6 +62,9 @@ export function Button({
   disabled?: boolean;
   size?: "lg" | "md";
   className?: string;
+  /** Defaults to `label`. Override when the visible text is not self-explanatory. */
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
 }) {
   const styles = VARIANT_STYLES[variant];
   const height = size === "lg" ? "h-[54px]" : "h-11";
@@ -71,10 +78,20 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      // 44pt minimum touch target (lg = 54pt, md = 44pt already satisfy it).
+      style={MIN_TOUCH_TARGET}
       className={`${height} rounded-2xl ${styles.bg} ${styles.border ?? ""} flex-row items-center justify-center gap-2 px-4 ${disabled ? "opacity-50" : ""} ${className}`}
     >
       {loading ? (
-        <ActivityIndicator color={spinnerLight ? "#fff" : "#EE5A24"} />
+        <ActivityIndicator
+          color={spinnerLight ? "#fff" : "#EE5A24"}
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+        />
       ) : (
         <>
           {icon ? <View>{icon}</View> : null}

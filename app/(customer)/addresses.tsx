@@ -10,7 +10,7 @@ import { searchPlaces, type PlaceHit } from "@/lib/api/places";
 import { cardShadow } from "@/lib/shadows";
 
 export default function Addresses() {
-  const { addresses, selectedAddressId, setSelectedAddressId, profile, updateProfile } =
+  const { addresses, selectedAddressId, setSelectedAddressId, profile, selectPlace } =
     useProfile();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<PlaceHit[]>([]);
@@ -52,13 +52,18 @@ export default function Addresses() {
             <Pressable
               key={hit.label}
               onPress={() => {
-                void updateProfile({ address: hit.label });
+                void selectPlace(hit);
                 setQuery("");
                 setHits([]);
               }}
               className="rounded-2xl border border-cream-border bg-white px-4 py-3"
             >
               <Text className="text-[16px] font-semibold text-ink">{hit.label}</Text>
+              {hit.lat == null || hit.lng == null ? (
+                <Text className="mt-0.5 text-[13px] font-medium text-ink-faint">
+                  Position non fournie : vous devrez préciser où vous livrer.
+                </Text>
+              ) : null}
             </Pressable>
           ))}
           {!hasAddress ? (
@@ -73,7 +78,7 @@ export default function Addresses() {
                 Aucune adresse renseignée
               </Text>
               <Text className="mt-1.5 text-center text-[15px] font-medium text-ink-muted">
-                Ajoute ton adresse de livraison dans ton profil.
+                Ajoutez votre adresse de livraison dans votre profil.
               </Text>
               <View className="mt-5 w-full">
                 <Button

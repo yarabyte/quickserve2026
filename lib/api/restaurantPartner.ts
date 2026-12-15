@@ -1,5 +1,6 @@
 import { ApiError, authedRequest, authedUpload } from "@/lib/api/client";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
+import { isOutcomeUnknown } from "@/lib/api/intent";
 import type { MediaUpload } from "@/lib/api/courier";
 
 export type RestaurantProfile = {
@@ -333,14 +334,15 @@ export function getRestaurantOrder(restaurantId: string, orderId: string) {
 export function acceptRestaurantOrder(
   restaurantId: string,
   orderId: string,
-  prepTimeSec: number
+  prepTimeSec: number,
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<unknown>(
     `/restaurants/${encodeURIComponent(restaurantId)}/orders/${encodeURIComponent(orderId)}/acceptance`,
     {
       method: "POST",
       body: { prep_time_sec: Math.max(0, Math.round(prepTimeSec)) },
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   ).then((raw) => normalizeRestaurantOrder(raw));
 }
@@ -348,16 +350,80 @@ export function acceptRestaurantOrder(
 export function rejectRestaurantOrder(
   restaurantId: string,
   orderId: string,
-  reason: string
+  reason: string,
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<unknown>(
     `/restaurants/${encodeURIComponent(restaurantId)}/orders/${encodeURIComponent(orderId)}/reject`,
     {
       method: "POST",
       body: { reason },
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   ).then((raw) => normalizeRestaurantOrder(raw));
+}
+
+/**
+ * Per-order action lock plus stable idempotency keys.
+ * - `tryAcquire(orderId)` is false while any action on that order is in flight
+ *   (locks of different orders are independent).
+ * - `keyFor(orderId, action)` returns the same key until `settle` clears it, so
+ *   a retry after an unknown outcome (network error, 5xx) is deduplicated
+ *   server-side. Definite answers (success, 4xx) drop the key.
+ */
+export function createOrderActionGuard() {
+  const busy = new Set<string>();
+  const keys = new Map<string, string>();
+  const slot = (orderId: string, action: string) => `${orderId}:${action}`;
+  return {
+    tryAcquire(orderId: string) {
+      if (busy.has(orderId)) return false;
+      busy.add(orderId);
+      return true;
+    },
+    release(orderId: string) {
+      busy.delete(orderId);
+    },
+    isBusy: (orderId: string) => busy.has(orderId),
+    keyFor(orderId: string, action: string, scope = "") {
+      const k = slot(orderId, action) + (scope ? `:${scope}` : "");
+      let key = keys.get(k);
+      if (!key) {
+        key = newIdempotencyKey();
+        keys.set(k, key);
+      }
+      return key;
+    },
+    /** Call once the action ended; `err` undefined means success. */
+    settle(orderId: string, action: string, err?: unknown) {
+      // A timeout or dropped connection is an ApiError with status 0: its
+      // outcome is unknown too, so the key must survive for the retry.
+      if (err !== undefined && isOutcomeUnknown(err)) return;
+      const prefix = slot(orderId, action);
+      for (const k of [...keys.keys()]) {
+        if (k === prefix || k.startsWith(`${prefix}:`)) keys.delete(k);
+      }
+    },
+  };
+}
+
+/** "Latest started load wins" gate with an in-flight guard. */
+export function createLatestGate() {
+  let counter = 0;
+  let inFlight = 0;
+  return {
+    /** Returns a token, or null when `skipIfBusy` and a load is running. */
+    start(skipIfBusy = false): number | null {
+      if (skipIfBusy && inFlight > 0) return null;
+      inFlight += 1;
+      counter += 1;
+      return counter;
+    },
+    isLatest: (token: number) => token === counter,
+    end() {
+      inFlight = Math.max(0, inFlight - 1);
+    },
+  };
 }
 
 function versionFromUnknown(raw: unknown): number | undefined {
@@ -563,6 +629,109 @@ export function acknowledgeKitchenTicket(
     `/restaurants/${encodeURIComponent(restaurantId)}/kds/tickets/${encodeURIComponent(orderId)}/acknowledgement`,
     {
       method: "POST",
+      idempotencyKey: newIdempotencyKey(),
+    }
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Console restaurant only (contrat §3.4) : un compte client reçoit 403.
+// Les schémas JSON ne sont pas documentés → lecture défensive.
+// ---------------------------------------------------------------------------
+
+export type OperatingStatus = {
+  open: boolean | null;
+  label?: string;
+  reason?: string;
+  raw: Record<string, unknown>;
+};
+
+export function normalizeOperatingStatus(raw: unknown): OperatingStatus {
+  const o = asRecord(raw) ?? {};
+  const src = asRecord(o.status) ?? o;
+  const openRaw = src.open_now ?? src.is_open ?? src.open ?? src.accepting_orders;
+  const statusText = asString(src.status) ?? asString(src.state);
+  const open =
+    typeof openRaw === "boolean"
+      ? openRaw
+      : statusText
+        ? /^(open|ouvert|accepting)/i.test(statusText)
+          ? true
+          : /^(closed|ferm|paused|busy)/i.test(statusText)
+            ? false
+            : null
+        : null;
+  return {
+    open,
+    label: statusText ?? asString(src.label) ?? asString(src.message),
+    reason: asString(src.reason) ?? asString(src.closed_reason),
+    raw: o,
+  };
+}
+
+export async function getOperatingStatus(restaurantId: string) {
+  const raw = await authedRequest<unknown>(
+    `/restaurants/${encodeURIComponent(restaurantId)}/operating-status`
+  );
+  return normalizeOperatingStatus(raw);
+}
+
+export type RestaurantReview = {
+  orderId: string;
+  rating: number | null;
+  comment?: string;
+  reply?: string;
+  createdAt?: string;
+};
+
+export function normalizeRestaurantReview(raw: unknown): RestaurantReview | null {
+  const o = asRecord(raw);
+  if (!o) return null;
+  const orderId =
+    asString(o.order_id) ?? asString(o.orderId) ?? asString(o.id);
+  if (!orderId) return null;
+  return {
+    orderId,
+    rating:
+      asNumber(o.restaurant_rating) ??
+      asNumber(o.rating) ??
+      asNumber(o.score) ??
+      null,
+    comment: asString(o.comment) ?? asString(o.review) ?? asString(o.text),
+    reply: asString(o.reply) ?? asString(o.response) ?? asString(o.owner_reply),
+    createdAt: asString(o.created_at) ?? asString(o.createdAt),
+  };
+}
+
+export async function listRestaurantReviews(
+  restaurantId: string
+): Promise<RestaurantReview[]> {
+  const raw = await authedRequest<unknown>(
+    `/restaurants/${encodeURIComponent(restaurantId)}/reviews`
+  );
+  const root = asRecord(raw);
+  const list = Array.isArray(raw)
+    ? raw
+    : Array.isArray(root?.items)
+      ? root.items
+      : Array.isArray(root?.reviews)
+        ? root.reviews
+        : [];
+  return list
+    .map(normalizeRestaurantReview)
+    .filter((r): r is RestaurantReview => r !== null);
+}
+
+export function replyToReview(
+  restaurantId: string,
+  orderId: string,
+  reply: string
+) {
+  return authedRequest<unknown>(
+    `/restaurants/${encodeURIComponent(restaurantId)}/reviews/${encodeURIComponent(orderId)}/reply`,
+    {
+      method: "PUT",
+      body: { reply },
       idempotencyKey: newIdempotencyKey(),
     }
   );

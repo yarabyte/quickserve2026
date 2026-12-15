@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SherpaTtsModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.sherpatts.SherpaTtsModule"]
+  }
+}

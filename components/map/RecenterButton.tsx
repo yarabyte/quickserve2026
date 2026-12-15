@@ -1,6 +1,7 @@
 import { Pressable } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { badgeShadow } from "@/lib/shadows";
+import { colors } from "@/lib/design/tokens";
 
 export function RecenterButton({
   following,
@@ -14,13 +15,19 @@ export function RecenterButton({
   bottom: number;
 }) {
   const dark = tone === "dark";
-  const color = following ? "#EE5A24" : dark ? "#F5EFE6" : "#211C18";
+  const color = following ? colors.brand : dark ? colors.cloud : colors.ink;
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={8}
+      hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel="Recentrer la carte"
+      accessibilityHint={
+        following
+          ? "Le suivi de votre position est actif"
+          : "Recentre la carte sur votre position"
+      }
+      accessibilityState={{ selected: following }}
       className="active:opacity-80"
       style={[
         badgeShadow,
@@ -28,12 +35,12 @@ export function RecenterButton({
           position: "absolute",
           right: 16,
           bottom,
-          width: 42,
-          height: 42,
-          borderRadius: 21,
+          width: 44,
+          height: 44,
+          borderRadius: 22,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: dark ? "rgba(30,23,18,0.92)" : "rgba(255,255,255,0.96)",
+          backgroundColor: dark ? "rgba(17,18,20,0.94)" : "rgba(255,255,255,0.96)",
         },
       ]}
     >

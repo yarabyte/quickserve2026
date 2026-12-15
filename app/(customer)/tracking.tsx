@@ -26,9 +26,9 @@ function mapChip(status: string): { label: string; tone: "info" | "success" | "d
       return { label: "Livreur en route vers le restaurant", tone: "info" };
     case "PICKED_UP":
     case "DELIVERING":
-      return { label: "Livreur en route vers toi", tone: "info" };
+      return { label: "Livreur en route vers vous", tone: "info" };
     case "AT_CLIENT":
-      return { label: "Ton livreur est arrivé", tone: "success" };
+      return { label: "Votre livreur est arrivé", tone: "success" };
     case "DELIVERED":
       return { label: "Livrée", tone: "success" };
     case "DELIVERY_FAILED":
@@ -257,7 +257,7 @@ export default function Tracking() {
           <View className="mb-4 rounded-2xl bg-brand-tint px-3.5 py-3">
             <Text className="text-[15px] font-bold text-brand-dark">
               {waitingLeftSec > 0
-                ? `Ton livreur t’attend encore ${Math.floor(waitingLeftSec / 60)} min ${String(waitingLeftSec % 60).padStart(2, "0")} s. Présente-toi pour réceptionner.`
+                ? `Votre livreur vous attend encore ${Math.floor(waitingLeftSec / 60)} min ${String(waitingLeftSec % 60).padStart(2, "0")} s. Présentez-vous pour réceptionner.`
                 : "Le délai d’attente de 8 minutes est dépassé."}
             </Text>
           </View>
@@ -269,7 +269,7 @@ export default function Tracking() {
               Commande livrée
             </Text>
             <Text className="mt-1 text-[15px] font-medium leading-5 text-ink-soft">
-              Le code a été validé. Ta commande {lastOrder?.orderNumber} a bien été remise.
+              Le code a été validé. Votre commande {lastOrder?.orderNumber} a bien été remise.
             </Text>
           </View>
         ) : deliveryCode ? (

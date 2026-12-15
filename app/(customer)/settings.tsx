@@ -15,6 +15,7 @@ import {
   type PrivacyRequestKind,
 } from "@/lib/api/privacy";
 import type { NotificationChannel } from "@/lib/api/notificationPreferences";
+import { formatDateFr } from "@/lib/format";
 
 export default function Settings() {
   const { logout: authLogout, session } = useAuth();
@@ -32,7 +33,7 @@ export default function Settings() {
     if (!session) {
       Alert.alert(
         "Connexion requise",
-        "Connecte-toi pour enregistrer tes préférences de notification."
+        "Connectez-vous pour enregistrer vos préférences de notification."
       );
       return;
     }
@@ -49,13 +50,13 @@ export default function Settings() {
 
   const sendPrivacy = async (kind: PrivacyRequestKind, confirmed = false) => {
     if (!session) {
-      Alert.alert("Connexion requise", "Connecte-toi pour cette demande.");
+      Alert.alert("Connexion requise", "Connectez-vous pour faire cette demande.");
       return;
     }
     if (kind === "erasure" && !confirmed) {
       Alert.alert(
         "Supprimer mon compte",
-        "Ton compte et tes données personnelles seront supprimés. Cette action est définitive.",
+        "Votre compte et vos données personnelles seront supprimés. Cette action est définitive.",
         [
           { text: "Annuler", style: "cancel" },
           {
@@ -70,10 +71,10 @@ export default function Settings() {
     try {
       const created = await createPrivacyRequest(kind);
       Alert.alert(
-        "Demande enregistrée",
-        created.due_at
-          ? `Échéance : ${created.due_at}`
-          : "Ta demande a été transmise. Le suivi du statut n’est pas exposé au client."
+        "Suppression demandée",
+        formatDateFr(created.due_at)
+          ? `Votre demande sera traitée avant le ${formatDateFr(created.due_at)}.`
+          : "Votre demande a été transmise. Son suivi n’est pas disponible dans l’application."
       );
     } catch (err) {
       Alert.alert("Erreur", getErrorMessage(err));
@@ -106,8 +107,9 @@ export default function Settings() {
         >
           <SectionLabel>NOTIFICATIONS</SectionLabel>
           <Text className="mb-2 text-[14px] font-medium text-ink-muted">
-            Une catégorie absente du serveur reste activée. Le transactionnel
-            (commande, code de remise, paiement) ne se désactive pas.
+            Les catégories non réglées restent activées. Les messages liés à
+            vos commandes (commande, code de remise, paiement) ne se
+            désactivent pas.
           </Text>
           <View className="mb-3 flex-row flex-wrap gap-2">
             {(

@@ -13,6 +13,7 @@ import {
   speakNavCue,
   stopNavSpeech,
 } from "@/lib/navSpeech";
+import { type GuidanceKind, speakGuidance } from "@/lib/voice/navVoice";
 
 const PREFS_KEY = "qs_courier_nav_prefs_v1";
 
@@ -36,7 +37,11 @@ type CourierPrefsContextValue = {
   availableVoices: VoiceOption[];
   refreshVoices: () => Promise<void>;
   previewVoice: () => void;
-  speakNav: (text: string) => void;
+  /**
+   * Spoken guidance goes through the priority queue: announcements no longer
+   * cut each other off, and a stale one is dropped instead of read late.
+   */
+  speakNav: (text: string, kind?: GuidanceKind) => void;
 };
 
 const CourierPrefsContext = createContext<CourierPrefsContextValue | null>(
@@ -198,12 +203,9 @@ export function CourierPrefsProvider({
   }, [navLanguage, navVoiceId]);
 
   const speakNav = useCallback(
-    (text: string) => {
+    (text: string, kind?: GuidanceKind) => {
       if (!navSound) return;
-      speakNavCue(text, {
-        language: navLanguage,
-        voice: navVoiceId,
-      });
+      speakGuidance(text, { kind, lang: navLanguage, voiceId: navVoiceId });
     },
     [navLanguage, navSound, navVoiceId]
   );

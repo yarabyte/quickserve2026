@@ -2,17 +2,21 @@ import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronLeft } from "@/components/icons";
+import { colors } from "@/lib/design/tokens";
 
 export function ScreenHeader({
   title,
   onBack,
   right,
   tone = "cream",
+  backLabel = "Retour",
 }: {
   title: string;
   onBack?: () => void;
   right?: React.ReactNode;
   tone?: "cream" | "night";
+  /** Accessibility label of the back button. */
+  backLabel?: string;
 }) {
   const isNight = tone === "night";
   return (
@@ -25,12 +29,14 @@ export function ScreenHeader({
         <Pressable
           onPress={onBack ?? (() => router.back())}
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={backLabel}
           className="h-10 w-10 items-center justify-center -ml-1.5 active:opacity-60"
         >
           <ChevronLeft
             size={24}
             strokeWidth={2.4}
-            color={isNight ? "#F5EFE6" : "#211C18"}
+            color={isNight ? colors.cloud : colors.ink}
           />
         </Pressable>
         <Text
@@ -38,6 +44,7 @@ export function ScreenHeader({
             isNight ? "text-cloud" : "text-ink"
           }`}
           numberOfLines={1}
+          accessibilityRole="header"
         >
           {title}
         </Text>

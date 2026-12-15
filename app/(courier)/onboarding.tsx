@@ -1,10 +1,11 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Logo } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
+import { Text } from "@/components/ui/Text";
 import { authRoutes } from "@/lib/auth/appRoutes";
 
 export default function CourierOnboarding() {
@@ -30,41 +31,44 @@ export default function CourierOnboarding() {
         style={{ position: "absolute", inset: 0 }}
       />
       <SafeAreaView className="flex-1" edges={["top", "bottom"]}>
-        <View className="flex-row items-center gap-2.5 px-7 pt-2">
-          <View className="h-[38px] w-[38px] items-center justify-center rounded-[11px] bg-brand">
+        <View
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel="Quick Serve Coursier"
+          className="flex-row items-center gap-2.5 px-screen pt-2"
+        >
+          <View className="h-10 w-10 items-center justify-center rounded-chip bg-brand">
             <Logo size={21} />
           </View>
-          <Text className="text-[20px] font-extrabold tracking-tight text-white">
+          <Text className="text-titleLg font-extrabold tracking-tight text-white">
             Quick Serve Coursier
           </Text>
         </View>
 
         <View className="flex-1" />
 
-        <View className="px-7 pb-8">
-          <View className="mb-4 self-start rounded-full bg-brand/90 px-3 py-1.5">
-            <Text className="text-[14px] font-bold tracking-wide text-white">
-              LIVRE ET GAGNE
+        <View className="px-screen pb-6">
+          <Text className="mb-3 text-displayLg font-extrabold leading-[40px] tracking-tight text-white">
+            Vos courses, votre rythme.
+          </Text>
+          <Text className="mb-7 text-bodyLg leading-6 text-white/80">
+            Passez en ligne, acceptez les offres autour de vous et encaissez vos gains en XAF.
+          </Text>
+          <Button
+            label="Créer un compte livreur"
+            onPress={() => router.push(routes.signup as never)}
+            variant="primary"
+          />
+          <Pressable
+            onPress={() => router.push(routes.login as never)}
+            accessibilityRole="button"
+            accessibilityLabel="Se connecter"
+            className="mt-2 min-h-[48px] items-center justify-center active:opacity-70"
+          >
+            <Text className="text-bodyLg font-bold text-white">
+              Déjà un compte ? <Text className="text-brand">Se connecter</Text>
             </Text>
-          </View>
-          <Text className="mb-3 text-[34px] font-extrabold leading-[1.08] tracking-tight text-white">
-            Tes courses, ton rythme.
-          </Text>
-          <Text className="mb-6 text-[16px] leading-[1.5] text-white/80">
-            Passe en ligne, accepte les offres autour de toi et encaisse en XAF.
-          </Text>
-          <View className="gap-2.5">
-            <Button
-              label="Créer un compte livreur"
-              onPress={() => router.push(routes.signup as never)}
-              variant="primary"
-            />
-            <Button
-              label="Se connecter"
-              onPress={() => router.push(routes.login as never)}
-              variant="nightOutline"
-            />
-          </View>
+          </Pressable>
         </View>
       </SafeAreaView>
     </View>

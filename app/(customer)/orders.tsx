@@ -9,7 +9,11 @@ import { Chip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { useAuth } from "@/context/AuthContext";
-import { useCart } from "@/context/CartContext";
+import {
+  confirmCartReplacement,
+  notifyDroppedLines,
+  useCart,
+} from "@/context/CartContext";
 import { useOrderTracking } from "@/context/OrderTrackingContext";
 import { ApiError } from "@/lib/api/client";
 import { listOrders, type OrderListItem } from "@/lib/api/orders";
@@ -104,7 +108,7 @@ export default function Orders() {
       setError(
         err instanceof ApiError
           ? err.problem.userMessage
-          : "Impossible de charger tes commandes."
+          : "Impossible de charger vos commandes."
       );
     } finally {
       setLoading(false);
@@ -139,18 +143,23 @@ export default function Orders() {
     router.push(`/(customer)/order/${order.id}`);
   };
 
-  const reorder = (order: OrderListItem) => {
+  const reorder = async (order: OrderListItem) => {
     const snap = snapshots.find((s) => s.orderId === order.id);
     if (!snap || snap.items.length === 0) {
       router.push(`/(customer)/restaurant/${order.restaurant_id}`);
       return;
     }
-    cart.reorder({
-      restaurantId: snap.restaurantId || order.restaurant_id,
+    const restaurantId = snap.restaurantId || order.restaurant_id;
+    if (cart.wouldReplaceCart(restaurantId)) {
+      const ok = await confirmCartReplacement(cart.restaurantName);
+      if (!ok) return;
+    }
+    const { added, dropped } = cart.reorder({
+      restaurantId,
       restaurantName: snap.restaurantName || order.restaurant_name,
       items: snap.items.map((it) => ({
         dishId: it.dishId ?? "",
-        restaurantId: snap.restaurantId || order.restaurant_id,
+        restaurantId,
         name: it.name,
         image: it.image,
         price: it.price,
@@ -158,6 +167,11 @@ export default function Orders() {
         note: it.note,
       })),
     });
+    notifyDroppedLines(dropped);
+    if (added === 0) {
+      router.push(`/(customer)/restaurant/${order.restaurant_id}`);
+      return;
+    }
     router.push("/(customer)/(tabs)/cart");
   };
 
@@ -195,8 +209,8 @@ export default function Orders() {
         {!session ? (
           <EmptyState
             icon={<Bag size={28} color="#EE5A24" strokeWidth={1.7} />}
-            title="Connecte-toi"
-            subtitle="Tes commandes apparaissent ici après connexion."
+            title="Connectez-vous"
+            subtitle="Vos commandes apparaissent ici après connexion."
             actionLabel="Se connecter"
             onAction={() => router.push(authRoutes().login)}
           />

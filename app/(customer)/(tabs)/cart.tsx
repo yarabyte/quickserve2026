@@ -94,7 +94,7 @@ export default function Cart() {
                 >
                   {restaurantMeta.deliveryFee === 0
                     ? "Livraison offerte"
-                    : formatPrice(restaurantMeta.deliveryFee)}
+                    : `Livraison dès ${formatPrice(restaurantMeta.deliveryFee)}`}
                 </Text>
               </View>
             ) : null}
@@ -210,7 +210,9 @@ export default function Cart() {
           ) : null}
           <View className="mb-1 h-px bg-cream-border" />
           <View className="mt-3.5 flex-row items-center justify-between">
-            <Text className="text-[19px] font-extrabold text-ink">Total</Text>
+            <Text className="text-[19px] font-extrabold text-ink">
+              Total hors livraison
+            </Text>
             <Text className="text-[20px] font-extrabold tracking-tight text-ink">
               {formatPrice(cart.subtotal)}
             </Text>

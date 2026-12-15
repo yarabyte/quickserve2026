@@ -1,9 +1,10 @@
 import { Image } from "expo-image";
-import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Pressable,
   ScrollView,
   Text,
@@ -14,8 +15,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { useAuth } from "@/context/AuthContext";
-import { useCart } from "@/context/CartContext";
+import {
+  confirmCartReplacement,
+  notifyDroppedLines,
+  useCart,
+} from "@/context/CartContext";
 import { useOrderTracking } from "@/context/OrderTrackingContext";
+import { useProfile } from "@/context/ProfileContext";
+import { settlePendingCart } from "@/lib/checkout/pendingCart";
+import { useRepayOrder } from "@/lib/checkout/useRepayOrder";
 import { ApiError } from "@/lib/api/client";
 import {
   cancelOrder,
@@ -86,6 +94,8 @@ export default function OrderDetail() {
   const cart = useCart();
   const { lastOrder, startTracking, deliveryCode, patchLastOrder } =
     useOrderTracking();
+  const { clearPromo } = useProfile();
+  const repay = useRepayOrder(id);
   const [localCode, setLocalCode] = useState<DeliveryCode | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [snapshot, setSnapshot] = useState<OrderSnapshot | null>(null);
@@ -110,9 +120,9 @@ export default function OrderDetail() {
   const [claimBusy, setClaimBusy] = useState(false);
   const [claimNote, setClaimNote] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!id) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError("");
     try {
       const next = await getOrder(id);
@@ -153,6 +163,63 @@ export default function OrderDetail() {
     void load();
   }, [load]);
 
+  // A card/Mobile Money payment confirms out of band (return_url deep link):
+  // while the order is pending, refresh on focus, on return to foreground and
+  // every few seconds.
+  const pendingPay = order?.status === "PAYMENT_PENDING";
+  const refreshing = useRef(false);
+  const silentRefresh = useCallback(async () => {
+    if (!id || refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const next = await getOrder(id);
+      setOrder((prev) => (prev && prev.status === next.status ? prev : next));
+      if (next.status !== "PAYMENT_PENDING") patchLastOrder({ status: next.status });
+    } catch {
+      // keep the last known state
+    } finally {
+      refreshing.current = false;
+    }
+  }, [id, patchLastOrder]);
+
+  const firstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      if (pendingPay) void silentRefresh();
+    }, [pendingPay, silentRefresh])
+  );
+
+  useEffect(() => {
+    if (!pendingPay) return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void silentRefresh();
+    });
+    const timer = setInterval(() => void silentRefresh(), 5000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [pendingPay, silentRefresh]);
+
+  // Checkout kept the cart while this order was unpaid: empty it once paid.
+  useEffect(() => {
+    if (!order) return;
+    settlePendingCart(order.id, order.status, () => {
+      cart.clearCart();
+      clearPromo();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id, order?.status]);
+
+  const onRepay = async () => {
+    const next = await repay.repay();
+    if (next) await silentRefresh();
+  };
+
   const items =
     (lastOrder?.orderId === id ? lastOrder.items : null) ?? snapshot?.items ?? [];
 
@@ -187,7 +254,7 @@ export default function OrderDetail() {
                   await load();
                   Alert.alert(
                     "Commande mise à jour",
-                    "L’état a changé. Vérifie les frais, puis réessaie."
+                    "L’état a changé. Vérifiez les frais, puis réessayez."
                   );
                 } else if (
                   err instanceof ApiError &&
@@ -203,7 +270,7 @@ export default function OrderDetail() {
                     "Annulation impossible",
                     err instanceof ApiError
                       ? err.problem.userMessage
-                      : "Réessaie plus tard."
+                      : "Réessayez plus tard."
                   );
                 }
               } finally {
@@ -235,7 +302,7 @@ export default function OrderDetail() {
       Alert.alert(
         "Avis non envoyé",
         code === "order_not_delivered"
-          ? "Tu pourras noter après la livraison."
+          ? "Vous pourrez noter après la livraison."
           : code === "already_rated"
             ? "Cette commande est déjà notée."
             : code === "courier_unassigned"
@@ -244,7 +311,7 @@ export default function OrderDetail() {
                 ? "Le commentaire dépasse 1000 caractères."
                 : err instanceof ApiError
                   ? err.problem.userMessage
-                  : "Réessaie plus tard."
+                  : "Réessayez plus tard."
       );
     } finally {
       setRatingBusy(false);
@@ -287,7 +354,7 @@ export default function OrderDetail() {
               ? "Il est trop tard pour changer l’adresse : le livreur est déjà proche."
               : err instanceof ApiError
                 ? err.problem.userMessage
-                : "Réessaie plus tard."
+                : "Réessayez plus tard."
       );
     } finally {
       setAddressBusy(false);
@@ -318,13 +385,13 @@ export default function OrderDetail() {
             ? err.problem.code === "invalid_claim_kind"
               ? "Ce motif de réclamation n’est pas reconnu."
               : err.problem.userMessage
-            : "Réessaie plus tard."
+            : "Réessayez plus tard."
         );
       })
       .finally(() => setClaimBusy(false));
   };
 
-  const reorder = () => {
+  const reorder = async () => {
     const restaurantId = order?.restaurant_id ?? snapshot?.restaurantId;
     const restaurantName =
       order?.restaurant_name ?? snapshot?.restaurantName ?? "Restaurant";
@@ -335,7 +402,13 @@ export default function OrderDetail() {
       );
       return;
     }
-    cart.reorder({
+    // Same rules as the order list: ask before replacing another restaurant's
+    // cart, and say which lines could not be added.
+    if (cart.wouldReplaceCart(restaurantId)) {
+      const ok = await confirmCartReplacement(cart.restaurantName);
+      if (!ok) return;
+    }
+    const { added, dropped } = cart.reorder({
       restaurantId,
       restaurantName,
       items: items.map((it) => ({
@@ -348,6 +421,11 @@ export default function OrderDetail() {
         note: it.note,
       })),
     });
+    notifyDroppedLines(dropped);
+    if (added === 0) {
+      router.push(`/(customer)/restaurant/${restaurantId}`);
+      return;
+    }
     router.push("/(customer)/(tabs)/cart");
   };
 
@@ -435,6 +513,47 @@ export default function OrderDetail() {
               </View>
             ) : null}
           </View>
+
+          {order.status === "PAYMENT_PENDING" || order.status === "DRAFT" ? (
+            <View
+              style={softShadow}
+              className="mb-4 gap-2.5 rounded-[22px] border border-cream-border bg-white px-4 py-4"
+            >
+              <Text className="text-[16px] font-extrabold text-ink">
+                {order.status === "DRAFT"
+                  ? "Cette commande n’est pas payée"
+                  : "Paiement en attente"}
+              </Text>
+              <Text className="text-[14px] font-medium text-ink-muted">
+                Paiement : {repay.selectedPayment.label}
+              </Text>
+              {repay.selectedPayment.needsPayerRef ? (
+                <TextInput
+                  value={repay.payerRef}
+                  onChangeText={repay.setPayerRef}
+                  keyboardType="phone-pad"
+                  placeholder="670000000"
+                  placeholderTextColor="#A79C8D"
+                  className="h-12 rounded-2xl border border-cream-border bg-cream-bg px-3 text-[16px] font-semibold text-ink"
+                />
+              ) : null}
+              {repay.error ? (
+                <Text className="text-[14px] font-semibold text-red-500">
+                  {repay.error}
+                </Text>
+              ) : null}
+              <Button
+                label="Payer à nouveau"
+                loading={repay.busy}
+                onPress={() => void onRepay()}
+              />
+              <Button
+                label="Changer de moyen de paiement"
+                variant="outline"
+                onPress={() => router.push("/(customer)/payment-methods")}
+              />
+            </View>
+          ) : null}
 
           {showCode ? (
             <View
@@ -590,7 +709,7 @@ export default function OrderDetail() {
             </View>
           ) : order.status === "DELIVERED" && rated ? (
             <Text className="mb-4 text-[15px] font-semibold text-success">
-              Merci, ton avis a été envoyé.
+              Merci, votre avis a été envoyé.
             </Text>
           ) : null}
 
@@ -652,7 +771,7 @@ export default function OrderDetail() {
                             ? "Cette commande est déjà payée en ligne. Le remplacement ne peut pas modifier le montant automatiquement."
                             : err instanceof ApiError
                               ? err.problem.userMessage
-                              : "Réessaie."
+                              : "Réessayez."
                         )
                       )
                   }
@@ -669,7 +788,7 @@ export default function OrderDetail() {
                           "Ajustement",
                           err instanceof ApiError
                             ? err.problem.userMessage
-                            : "Réessaie."
+                            : "Réessayez."
                         )
                       )
                   }
@@ -719,7 +838,11 @@ export default function OrderDetail() {
 
           {order.status === "DELIVERED" ? (
             <View className="mt-3">
-              <Button label="Commander à nouveau" variant="outline" onPress={reorder} />
+              <Button
+                label="Commander à nouveau"
+                variant="outline"
+                onPress={() => void reorder()}
+              />
             </View>
           ) : null}
         </ScrollView>

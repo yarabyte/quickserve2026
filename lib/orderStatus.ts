@@ -147,9 +147,9 @@ export function courierAssignmentHint(status: OrderStatus | string): string {
       return "Un livreur a été assigné et se dirige vers le restaurant.";
     case "PICKED_UP":
     case "DELIVERING":
-      return "Ton livreur est en route.";
+      return "Votre livreur est en route.";
     case "AT_CLIENT":
-      return "Ton livreur est arrivé.";
+      return "Votre livreur est arrivé.";
     case "DELIVERED":
       return "Commande livrée. Merci et bon appétit !";
     case "DELIVERY_FAILED":

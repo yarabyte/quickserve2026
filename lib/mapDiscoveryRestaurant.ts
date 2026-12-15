@@ -12,7 +12,10 @@ export function mapDiscoveryRestaurant(
     id: item.id,
     name: item.name,
     image: item.cover_image_url?.trim() || "",
-    rating: 0,
+    rating:
+      typeof item.rating === "number" && item.rating > 0
+        ? Math.round(item.rating * 10) / 10
+        : 0,
     ratingCountLabel:
       item.rating_count > 0 ? String(item.rating_count) : "",
     cuisine: item.address || "Restaurant",

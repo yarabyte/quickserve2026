@@ -1,5 +1,6 @@
+import { logDev } from "@/lib/logDev";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Linking,
   Pressable,
@@ -26,6 +27,11 @@ import {
   type WalletTopup,
   type WalletTransaction,
 } from "@/lib/api/wallet";
+import { newIdempotencyKey } from "@/lib/auth/uuid";
+import {
+  UNSAFE_REDIRECT_MESSAGE,
+  isSafeRedirectUrl,
+} from "@/lib/checkout/safeUrl";
 import { formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { cardShadow } from "@/lib/shadows";
@@ -110,6 +116,7 @@ export default function PaymentMethods() {
   const [payer, setPayer] = useState("");
   const [wallet, setWallet] = useState<WalletResponse | null>(null);
   const [topupBusy, setTopupBusy] = useState(false);
+  const topupKeyRef = useRef<{ signature: string; key: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [watchingId, setWatchingId] = useState<string | null>(null);
 
@@ -167,12 +174,19 @@ export default function PaymentMethods() {
   }, [watchingId]);
 
   const follow = (row: WalletTopup) => {
-    if (row.redirect_url) void Linking.openURL(row.redirect_url);
+    if (row.redirect_url) {
+      if (isSafeRedirectUrl(row.redirect_url)) {
+        void Linking.openURL(row.redirect_url.trim()).catch(() => undefined);
+      } else {
+        setNotice(UNSAFE_REDIRECT_MESSAGE);
+        return;
+      }
+    }
     if (isTopupTerminal(row.status)) {
       setNotice(statusLabel(row.status));
       void getWallet()
         .then(setWallet)
-        .catch(() => {});
+        .catch((err) => logDev("payment-methods", err));
       return;
     }
     setNotice(statusLabel(row.status));
@@ -182,7 +196,7 @@ export default function PaymentMethods() {
   const topup = async () => {
     const n = Math.round(Number(amount.replace(/\s/g, "")));
     if (!Number.isFinite(n)) {
-      setNotice("Indique un montant en XAF.");
+      setNotice("Indiquez un montant en XAF.");
       return;
     }
     if (n < TOPUP_MIN_XAF || n > TOPUP_MAX_XAF) {
@@ -193,9 +207,16 @@ export default function PaymentMethods() {
     }
     const phone = momoPayerRef(payer);
     if (rail !== "card" && phone.length < 9) {
-      setNotice("Indique un numéro Mobile Money camerounais (ex. 670000000).");
+      setNotice("Indiquez un numéro Mobile Money camerounais (ex. 670000000).");
       return;
     }
+    // Same amount/rail/number = same user action → same Idempotency-Key, so a
+    // retry after a timeout never triggers a second operator authorisation.
+    const signature = `${rail}|${n}|${rail === "card" ? "" : phone}`;
+    if (topupKeyRef.current?.signature !== signature) {
+      topupKeyRef.current = { signature, key: newIdempotencyKey() };
+    }
+    const topupKey = topupKeyRef.current.key;
     setTopupBusy(true);
     setNotice("");
     try {
@@ -211,8 +232,10 @@ export default function PaymentMethods() {
               method: "mobile_money",
               provider: rail,
               payer_ref: phone,
-            }
+            },
+        topupKey
       );
+      topupKeyRef.current = null;
       follow(created);
     } catch (err) {
       const existing = topupIdFromError(err);

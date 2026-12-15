@@ -1,7 +1,9 @@
 import { router, usePathname } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ClipboardList, Home, TrendingUp, User } from "@/components/icons";
+import { Text } from "@/components/ui/Text";
+import { colors } from "@/lib/design/tokens";
 
 const TABS = [
   { key: "home", label: "Accueil", icon: Home, match: "/home", href: "/(courier)/home" as const },
@@ -28,35 +30,42 @@ const TABS = [
   },
 ];
 
+/**
+ * Bottom navigation of the courier app. The active tab gets a filled pill
+ * behind its icon and a bold label, so it is not signalled by colour alone.
+ */
 export function CourierTabBar() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
 
   return (
     <View
-      className="flex-row justify-between border-t border-night-border/80 bg-night-cardAlt px-6 pt-2.5"
-      style={{ paddingBottom: (insets.bottom || 10) + 6 }}
+      accessibilityRole="tablist"
+      className="flex-row border-t border-night-border bg-night-cardAlt px-2 pt-2"
+      style={{ paddingBottom: Math.max(insets.bottom, 10) }}
     >
       {TABS.map((tab) => {
         const isActive = pathname.endsWith(tab.match) || pathname.includes(tab.match);
-        const color = isActive ? "#EE5A24" : "#7C7160";
+        const color = isActive ? colors.brand : colors.cloudFaint;
         return (
           <Pressable
             key={tab.key}
             onPress={() => !isActive && router.replace(tab.href)}
-            className="items-center gap-1 active:opacity-70"
+            accessibilityRole="tab"
+            accessibilityLabel={tab.label}
+            accessibilityState={{ selected: isActive }}
+            className="min-h-[52px] flex-1 items-center justify-center gap-1 active:opacity-70"
           >
-            <View className="items-center">
-              <tab.icon size={24} color={color} strokeWidth={1.9} />
-              <View
-                className={`mt-1 h-1 w-1 rounded-full ${
-                  isActive ? "bg-brand" : "bg-transparent"
-                }`}
-              />
+            <View
+              className={`h-8 w-14 items-center justify-center rounded-full ${
+                isActive ? "bg-brand/15" : ""
+              }`}
+            >
+              <tab.icon size={22} color={color} strokeWidth={isActive ? 2.2 : 1.9} />
             </View>
             <Text
-              className={`text-[13px] ${isActive ? "font-bold" : "font-semibold"}`}
-              style={{ color }}
+              maxFontSizeMultiplier={1.15}
+              className={`text-micro ${isActive ? "font-extrabold text-brand" : "font-semibold text-cloud-faint"}`}
             >
               {tab.label}
             </Text>

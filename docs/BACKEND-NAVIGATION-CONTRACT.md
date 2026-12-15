@@ -1,0 +1,114 @@
+# Contrat de navigation coursier
+
+Endpoint : `GET /v1/missions/{mission_id}/navigation?to=restaurant|client`
+Auth : Bearer du coursier. Statut : contrat validé par le backend le 15/12/2026.
+
+Ce document décrit ce que l'app attend de cette réponse et ce qu'elle en fait.
+
+## Réponse 200
+
+```json
+{
+  "success": true,
+  "data": {
+    "mission_id": "MIS-123",
+    "order_id": "ORD-123",
+    "target": "client",
+    "status": "delivering",
+    "origin": { "latitude": 3.848, "longitude": 11.5021 },
+    "destination": { "latitude": 3.8667, "longitude": 11.5174, "address": "Yaoundé, Cameroun" },
+    "route": {
+      "distance_meters": 5200,
+      "duration_seconds": 780,
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [[11.5021, 3.848], [11.505, 3.851], [11.5174, 3.8667]],
+        "encoding": "geojson"
+      },
+      "steps": [
+        {
+          "id": 1,
+          "instruction": "Continuez tout droit",
+          "voice_instruction": "Continuez tout droit",
+          "distance_meters": 500,
+          "duration_seconds": 75,
+          "maneuver": "straight",
+          "bearing_before": 0,
+          "bearing_after": 15,
+          "start_location": { "latitude": 3.848, "longitude": 11.5021 },
+          "end_location": { "latitude": 3.851, "longitude": 11.505 }
+        }
+      ],
+      "provider": "valhalla",
+      "generated_at": "2026-12-15T10:00:00Z"
+    }
+  }
+}
+```
+
+## Comment l'app lit la réponse
+
+| Champ | Usage |
+|---|---|
+| `geometry.coordinates` | Tracé sur la carte. L'ordre est `[longitude, latitude]` (GeoJSON). L'app inverse les paires. Une paire hors limites est ignorée. |
+| `geometry.encoding` | Doit valoir `geojson` ou être absent. Toute autre valeur rend la route inutilisable. |
+| `steps[].start_location` / `end_location` | L'app place chaque étape sur le tracé en projetant ces deux points. Il n'y a pas d'index dans la polyligne. |
+| `steps[].voice_instruction` | Texte lu à voix haute. À défaut, l'app lit `instruction`. |
+| `steps[].distance_meters` | Sert aux annonces « dans 300 mètres… ». L'app les déclenche elle-même à partir de la distance restante. |
+| `maneuver` | Gardé tel quel, sans liste fermée. Sert à choisir l'icône du bandeau. |
+| `route.duration_seconds` | Durée de base. L'ETA affichée est corrigée par la vitesse réellement observée (rapport borné entre 0,6 et 1,8). |
+| `generated_at` | Ancienneté de la route. |
+
+Une route a besoin d'au moins 2 points valides. Sinon l'app garde le marqueur de destination, n'affiche ni tracé ni consigne vocale, et montre au coursier « Itinéraire indisponible pour le moment » avec un bouton Réessayer.
+
+## Erreurs
+
+Le backend ne renvoie jamais de ligne droite en repli. L'app non plus : elle n'en trace pas.
+
+| Code | Sens | Ce que voit le coursier | Réessayer |
+|---|---|---|---|
+| 401 | Non authentifié | Rafraîchissement du jeton, puis nouvel essai automatique | auto |
+| 403 | Mission non autorisée | « Cette course ne vous est pas attribuée. » | non |
+| 404 | Mission inconnue | « Course introuvable. » | non |
+| 409 | Mission terminée ou annulée | « Cette course est déjà terminée ou annulée. » | non |
+| 422 | Coordonnées ou route invalides | « Adresse ou itinéraire invalide. Utilisez votre GPS externe. » | oui |
+| 503 | Redis ou Valhalla indisponible | « Calcul d'itinéraire indisponible. Réessayez dans un instant. » | oui |
+| réseau / délai dépassé | Pas de réponse en 20 s | « Pas de connexion… » ou « Le serveur met trop de temps… » | oui |
+
+Sur chaque erreur, le bouton « Itinéraire » reste actif et ouvre le GPS du téléphone. Le dernier tracé valide est conservé tant que l'étape visée est la même. Quand l'étape change (restaurant puis client), il est effacé pour ne pas guider vers l'ancien point.
+
+Un GET qui échoue en 502, 503 ou 504, ou par une coupure réseau, est rejoué une seule fois après 600 ms.
+
+## À confirmer avec le backend
+
+Ces points sont des hypothèses de l'app. Aucun n'est dans le contrat reçu.
+
+1. **Recalcul.** Quand le coursier sort de l'itinéraire, l'app rappelle ce même endpoint. Le serveur calcule-t-il alors depuis la dernière position connue (ping dans Redis) ou renvoie-t-il la route déjà calculée ? Dans le second cas, il faut un moyen de forcer le recalcul, par exemple `POST /missions/{id}/reroute` ou un paramètre `refresh=1`.
+   Cadence prévue côté app : au plus un appel toutes les 10 s, avec attente de 10, 20 puis 40 s, et 6 appels maximum par fenêtre de 5 minutes. La limite de débit côté serveur doit au moins accepter ça.
+2. **Valeurs de `maneuver`.** Une liste fermée suffit (`straight`, `turn-left`, `turn-right`, `slight-left`, `uturn`, `roundabout`, `arrive`…). Sans elle, l'icône du bandeau est générique.
+3. **Noms de rues.** Le contrat n'en contient pas. L'annonce vocale dira « tournez à droite » sans « rue de… ». Si tu veux l'un, ajoute `street_names: string[]` par étape.
+4. **Profil de routage.** Le coursier est à moto ou à scooter. Valhalla est-il appelé en `motor_scooter` ou en `auto` ? La durée dépend du choix.
+5. **Trafic.** Valhalla ne connaît pas le trafic en direct. `duration_seconds` est donc une estimation à vitesse libre. L'ETA de l'app se corrige avec la vitesse observée.
+6. **Langue.** `instruction` et `voice_instruction` sont en `fr-FR`. Y a-t-il un paramètre `language` pour d'autres langues ?
+7. **`origin`.** Est-ce la position du coursier au moment du calcul, ou le point de départ d'origine de la route ? L'app l'utilise seulement pour l'affichage tant qu'elle n'a pas de position GPS.
+
+## Autres questions pour le backend (15/12)
+
+Relevées pendant la chasse aux failles des parcours coursier, client et restaurant. L'app ne simule aucune de ces réponses.
+
+**Coursier**
+
+1. **Mission active.** Aucun appel ne relit la mission en cours d'un coursier. Si l'app perd son stockage local (réinstallation), elle ne retrouve pas la course. Faut-il `GET /v1/courier/missions/active` ou équivalent ?
+2. **Fin de course décidée ailleurs.** Le contrat réserve `GET /v1/orders/{id}` au client. L'app s'en sert pour voir une annulation ; si elle reçoit 403 ou 404, elle se rabat sur `GET /missions/{id}/navigation` (409 = terminée ou annulée) toutes les 30 s environ. Y a-t-il une notification coursier pour une mission annulée, et sous quel nom d'événement ?
+3. **`debug_code`.** L'app ne l'affiche plus qu'en développement. Le serveur de production doit-il encore le renvoyer ?
+
+**Client**
+
+4. **Paiement après changement de moyen.** `POST /orders/{id}/pay` accepte-t-il un autre moyen que celui envoyé à `POST /orders` ? L'app réutilise la commande au lieu d'en créer une seconde.
+5. **Après un paiement refusé**, la commande reste-t-elle `PAYMENT_PENDING`, repasse-t-elle `DRAFT` ou devient-elle `CANCELLED` ? Les boutons « Payer à nouveau » supposent qu'elle reste payable.
+6. **Annulation pendant un paiement Mobile Money en cours.** Est-elle possible, et une confirmation tardive est-elle sans risque ?
+7. **Coordonnées des adresses.** Le profil n'a pas de champ `lat`/`lng` : l'app les garde sur le téléphone. Une adresse saisie à la main ne peut pas être localisée sans endpoint de géocodage autre que `/places/search`.
+
+**Restaurant**
+
+8. **Motif de refus.** `POST /restaurants/{id}/orders/{id}/reject` attend-il `reason` en identifiant (`rupture`, `trop_occupe`, `ferme`, `autre`) ou en texte libre ? L'app envoie aujourd'hui le libellé.
