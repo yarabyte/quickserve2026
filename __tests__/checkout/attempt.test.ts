@@ -3,6 +3,9 @@ import {
   orderSignature,
   paymentSignature,
   planAttempt,
+  rememberCreateQuote,
+  settleCreateFailure,
+  tokenToReplay,
   type PurchaseAttempt,
 } from "@/lib/checkout/attempt";
 
@@ -129,5 +132,71 @@ describe("nextPayKey", () => {
     const a = nextPayKey(null, "cash||", k);
     expect(nextPayKey(a, "cash||", k)).toBe(a);
     expect(nextPayKey(a, "card||", k).key).not.toBe(a.key);
+  });
+});
+
+describe("create-order retry (lost response)", () => {
+  const NOW = Date.parse("2026-12-16T10:00:00Z");
+  const quote = (expires_at?: string) => ({ quote_token: "QT-1", expires_at });
+  const started = () => {
+    const k = keys();
+    const attempt = planAttempt<O>(null, sigs(), k).attempt;
+    return { k, attempt };
+  };
+
+  it("a first tap has nothing to replay", () => {
+    const { k, attempt } = started();
+    expect(tokenToReplay(attempt, NOW, k)).toBeNull();
+  });
+
+  it("replays the SAME token and key while the quote is still valid", () => {
+    const { k, attempt } = started();
+    const key = attempt.createKey;
+    rememberCreateQuote(attempt, quote("2026-12-16T10:05:00Z"), NOW);
+    // The answer was lost (network): outcome unknown, nothing is reset.
+    settleCreateFailure(attempt, true, k);
+    expect(tokenToReplay(attempt, NOW + 30_000, k)).toBe("QT-1");
+    expect(attempt.createKey).toBe(key);
+  });
+
+  it("an expired token is dropped and the create key is renewed with it", () => {
+    const { k, attempt } = started();
+    const key = attempt.createKey;
+    rememberCreateQuote(attempt, quote("2026-12-16T10:05:00Z"), NOW);
+    expect(tokenToReplay(attempt, NOW + 6 * 60_000, k)).toBeNull();
+    expect(attempt.createKey).not.toBe(key);
+    expect(attempt.createQuote).toBeNull();
+  });
+
+  it("a definite refusal (4xx) closes the attempt: new key, new quote", () => {
+    const { k, attempt } = started();
+    const key = attempt.createKey;
+    rememberCreateQuote(attempt, quote("2026-12-16T10:05:00Z"), NOW);
+    settleCreateFailure(attempt, false, k);
+    expect(attempt.createKey).not.toBe(key);
+    expect(tokenToReplay(attempt, NOW, k)).toBeNull();
+  });
+
+  it("a quote without a usable expiry is never replayed", () => {
+    const { k, attempt } = started();
+    rememberCreateQuote(attempt, quote(undefined), NOW);
+    expect(tokenToReplay(attempt, NOW + 1, k)).toBeNull();
+    rememberCreateQuote(attempt, quote("pas une date"), NOW);
+    expect(tokenToReplay(attempt, NOW + 1, k)).toBeNull();
+  });
+
+  it("an unchanged retap keeps the memo (same attempt object)", () => {
+    const { k, attempt } = started();
+    rememberCreateQuote(attempt, quote("2026-12-16T10:05:00Z"), NOW);
+    const again = planAttempt<O>(attempt, sigs(), k).attempt;
+    expect(again).toBe(attempt);
+    expect(tokenToReplay(again, NOW, k)).toBe("QT-1");
+  });
+
+  it("changed order fields start a fresh attempt without the old token", () => {
+    const { k, attempt } = started();
+    rememberCreateQuote(attempt, quote("2026-12-16T10:05:00Z"), NOW);
+    const next = planAttempt<O>(attempt, sigs("cash", undefined, { ...base, tip: 900 }), k).attempt;
+    expect(tokenToReplay(next, NOW, k)).toBeNull();
   });
 });

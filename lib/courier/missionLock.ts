@@ -7,8 +7,11 @@ import {
   type CourierMissionHref,
 } from "@/lib/courier/resolveCourierRoute";
 
-/** Screens that stay reachable during a mission: signing in again after a 401. */
-const FREE_DURING_MISSION = ["/auth", "/onboarding"];
+/**
+ * Screens that stay reachable during a mission: signing in again after a 401,
+ * and the chat with the customer (its back button returns to the mission).
+ */
+const FREE_DURING_MISSION = ["/auth", "/onboarding", "/chat"];
 
 /**
  * Where to send the courier when they are on a screen they may not use during

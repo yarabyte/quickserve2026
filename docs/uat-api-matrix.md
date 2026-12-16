@@ -39,12 +39,28 @@ Elle lit `open_now`, `rating` et `rating_count` dans `GET /v1/restaurants`.
 | `GET /restaurants/{id}/operating-status` | État d'ouverture | Restaurant → onglet Avis |
 | `GET /restaurants/{id}/reviews` | Avis clients (`order_ratings`) | Restaurant → onglet Avis |
 | `PUT /restaurants/{id}/reviews/{order_id}/reply` | Réponse du restaurant | Restaurant → onglet Avis |
+| `GET /restaurants/{id}/closures` | Fermetures exceptionnelles (celles finies depuis moins d'un jour comprises). Tous les rôles | Restaurant → onglet Gestion → Fermetures |
+| `POST /restaurants/{id}/closures` | Créer `{starts_at, ends_at, reason?}` → `201`. Propriétaire ou gérant. `400 restaurant_closure_invalid` si fin <= début | Restaurant → onglet Gestion → Fermetures |
+| `DELETE /restaurants/{id}/closures/{closure_id}` | Supprimer → `204`. Propriétaire ou gérant. `404` si déjà supprimée | Restaurant → onglet Gestion → Fermetures |
+| `GET /restaurants/{id}/promotions` | Codes promo du restaurant `{items}`. Propriétaire seul (`403` sinon) | Restaurant → onglet Gestion → Promotions |
+| `PUT /restaurants/{id}/promotions/{code}` | Création ou remplacement complet. Le code est lu dans le **corps**, pas dans l'URL. `409 promotion_conflict` si le code est à un autre restaurant. Propriétaire seul | Restaurant → onglet Gestion → Promotions |
+| `DELETE /restaurants/{id}/promotions/{code}` | Supprimer → `204`, `404` si le code n'est pas à ce restaurant. Propriétaire seul | Restaurant → onglet Gestion → Promotions |
+| `GET /restaurants/{id}/performance?days=7\|28\|90` | Score, entonnoir, ponctualité, avis, qualité du menu, conseils. `400 growth_period_invalid` hors 7, 28, 90. Propriétaire seul. `score_status=shadow` : score sans effet sur le classement | Restaurant → onglet Gestion → Performance |
+| `GET /restaurants/{id}/operation-settings` | Prise de commandes et délai d'acceptation (même réponse que `operating-status`). Tous les rôles | Restaurant → onglet Gestion → Réglages |
+| `PATCH /restaurants/{id}/operation-settings` | `{acceptance_sla_sec}` entier de 120 à 300, sinon `400 acceptance_sla_invalid`. Propriétaire seul | Restaurant → onglet Gestion → Réglages |
+| `GET /restaurants/{id}/members` | Membres `{items}`. Propriétaire seul (`403` sinon) | Restaurant → onglet Gestion → Équipe |
+| `PATCH /restaurants/{id}/members/{account_id}` | `{status: "active"\|"suspended"}` → `204`. `409 last_restaurant_owner` pour le dernier propriétaire actif. Propriétaire seul | Restaurant → onglet Gestion → Équipe |
+| `POST /restaurants/{id}/invitations` | `{email, role: owner\|manager\|kitchen}` → `201` avec `token` (affiché une seule fois, valable 72 h). `409 invitation_pending`. Propriétaire seul | Restaurant → onglet Gestion → Équipe |
 
-Schémas JSON non documentés : lecture défensive dans `lib/api/restaurantPartner.ts`, à confirmer sur un appel réel.
+Les 12 routes de l'onglet Gestion ont été comparées le 16/12/2026 aux handlers Go (`restaurant_console.go`, `consoles.go`, `restaurant.go`), aux magasins (`internal/store`) et à `docs/openapi-restaurant-v1.json` du backend. Aucun appel réel n'a été exécuté. Les écritures exigent `Idempotency-Key` (le serveur répond `400 idempotency_key_required` sans elle) ; l'app la garde identique entre deux essais tant que l'issue est inconnue (réseau coupé, délai dépassé, 5xx).
+
+Les réponses des fermetures et de la performance n'ont pas de schéma OpenAPI : lecture défensive dans `lib/api/restaurantPartner.ts`. Autres schémas JSON non documentés : même principe, à confirmer sur un appel réel.
+
+Non branchées, faute de route côté serveur ou hors périmètre : lister ou révoquer une invitation en attente (aucune route), `PATCH /restaurants/{id}/operating-status` (pause des commandes, route réelle mais hors de cette passe), `PUT /restaurants/{id}/hours` (déjà utilisée par l'onglet Horaires).
 
 ## Inventaire des endpoints appelés par le code
 
-Extrait automatiquement de `lib/api/*.ts` le 15/12/2026 : 99 appels distincts (méthode + chemin).
+Extrait automatiquement de `lib/api/*.ts` le 15/12/2026 : 99 appels distincts (méthode + chemin). Les 12 lignes de `restaurantPartner.ts` sur les fermetures, promotions, performance, réglages et équipe ont été ajoutées à la main le 16/12/2026.
 La matrice ci-dessus ne suit que les scénarios du parcours coursier. Cet inventaire est plus large.
 Il n'a pas été recoupé avec les contrats backend dans cette passe, et aucun appel n'a été exécuté.
 `/pings` part en version 2 de l'API (`/v2/pings`). Les écritures envoient `Idempotency-Key` (colonne « Clé »).
@@ -70,11 +86,24 @@ Il n'a pas été recoupé avec les contrats backend dans cette passe, et aucun a
 | POST | `/restaurants/{restaurant_id}/menu/cart-codes` |  |
 | GET | `/cart-codes` |  |
 
+### `chat.ts`
+
+Ajoutés à la main le 16/12/2026 (messagerie client ↔ coursier).
+
+| Méthode | Chemin | Clé |
+|---|---|---|
+| GET | `/orders/{id}/messages` |  |
+| POST | `/orders/{id}/messages` | oui |
+| POST | `/orders/{id}/messages/read` |  |
+| GET | `/orders/{id}/contact` |  |
+
 ### `config.ts`
 
 | Méthode | Chemin | Clé |
 |---|---|---|
 | GET | `/config` |  |
+
+Lit `payment_providers` (fournisseurs de paiement enregistrés) : l'option Fapshi n'est proposée que si elle y figure.
 
 ### `courier.ts`
 
@@ -204,6 +233,18 @@ Il n'a pas été recoupé avec les contrats backend dans cette passe, et aucun a
 | GET | `/restaurants/{restaurant_id}/operating-status` |  |
 | GET | `/restaurants/{restaurant_id}/reviews` |  |
 | PUT | `/restaurants/{restaurant_id}/reviews/{order_id}/reply` | oui |
+| GET | `/restaurants/{restaurant_id}/closures` |  |
+| POST | `/restaurants/{restaurant_id}/closures` | oui |
+| DELETE | `/restaurants/{restaurant_id}/closures/{closure_id}` | oui |
+| GET | `/restaurants/{restaurant_id}/promotions` |  |
+| PUT | `/restaurants/{restaurant_id}/promotions/{code}` | oui |
+| DELETE | `/restaurants/{restaurant_id}/promotions/{code}` | oui |
+| GET | `/restaurants/{restaurant_id}/performance` |  |
+| GET | `/restaurants/{restaurant_id}/operation-settings` |  |
+| PATCH | `/restaurants/{restaurant_id}/operation-settings` | oui |
+| GET | `/restaurants/{restaurant_id}/members` |  |
+| PATCH | `/restaurants/{restaurant_id}/members/{account_id}` | oui |
+| POST | `/restaurants/{restaurant_id}/invitations` | oui |
 
 ### `restaurants.ts`
 

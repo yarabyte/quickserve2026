@@ -10,6 +10,11 @@ export type AppConfig = {
     restaurant_growth_insights?: boolean;
     [key: string]: boolean | undefined;
   };
+  /**
+   * Fournisseurs de paiement enregistrés côté serveur. Absent sur un ancien serveur :
+   * dans ce cas seuls les moyens historiques sont proposés.
+   */
+  payment_providers?: string[];
   map: {
     provider: string;
     tile_template: string;

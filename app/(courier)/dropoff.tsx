@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CourierMap } from "@/components/CourierMap";
 import { GuidanceBanner } from "@/components/map/GuidanceBanner";
 import { NavigationErrorBanner } from "@/components/map/NavigationErrorBanner";
+import { ContactActions } from "@/components/chat/ContactActions";
 import { AddressCard } from "@/components/courier/AddressCard";
 import {
   HandoverPanel,
@@ -305,6 +306,15 @@ export default function CourierDropoff() {
           meta={meta}
           onOpenMaps={openMaps}
         />
+
+        <View className="mb-3">
+          <ContactActions
+            orderId={navigation?.order_id ?? mission.order_ids?.[0]}
+            tone="dark"
+            peerLabel="le client"
+            onOpenChat={() => router.push("/(courier)/chat")}
+          />
+        </View>
 
         {!atClient ? (
           <>

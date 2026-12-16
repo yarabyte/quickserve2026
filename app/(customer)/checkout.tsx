@@ -36,15 +36,20 @@ import { authRoutes } from "@/lib/auth/appRoutes";
 import { formatPrice } from "@/lib/format";
 import { momoPayerRef } from "@/lib/payments";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
+import { isOutcomeUnknown } from "@/lib/api/intent";
 import { shortOrderNumber } from "@/lib/orderStatus";
 import { resolveZone, type ZoneResolve } from "@/lib/api/zones";
 import {
   orderSignature,
   paymentSignature,
   planAttempt,
+  rememberCreateQuote,
+  settleCreateFailure,
+  tokenToReplay,
   type PurchaseAttempt,
 } from "@/lib/checkout/attempt";
 import { addressKey, chooseDropoff } from "@/lib/checkout/dropoff";
+import { parseTipInput, tipProblem } from "@/lib/checkout/tip";
 import { isPaidStatus, markCartPending } from "@/lib/checkout/pendingCart";
 import {
   UNSAFE_REDIRECT_MESSAGE,
@@ -158,8 +163,8 @@ export default function Checkout() {
   const etaMin = Math.max(15, Math.round((discovered?.prep_time_sec ?? 1200) / 60));
   const etaMax = etaMin + 10;
 
-  const tipAmount =
-    tip === "other" ? Math.max(0, Math.round(parseFloat(customTip.replace(",", ".")) || 0)) : tip;
+  const tipAmount = tip === "other" ? parseTipInput(customTip) : tip;
+  const tipIssue = tipProblem(tipAmount);
 
   const addressLine = [profile.address, profile.addressDetail]
     .filter(Boolean)
@@ -232,6 +237,11 @@ export default function Checkout() {
       );
       return;
     }
+    if (tipIssue) {
+      // No quote for a tip we will not accept: the message under the field says why.
+      setQuote(null);
+      return;
+    }
     setQuoting(true);
     setQuoteError("");
     try {
@@ -296,6 +306,7 @@ export default function Checkout() {
     dropoffLat,
     dropoffLng,
     tipAmount,
+    tipIssue,
     deliveryMode,
     appliedPromo?.code,
     setDeliveryMode,
@@ -388,6 +399,10 @@ export default function Checkout() {
       );
       return;
     }
+    if (tipIssue) {
+      setSubmitError(tipIssue);
+      return;
+    }
     if (selectedPayment.needsPayerRef && !momoPayerRef(payerRef)) {
       setSubmitError("Indiquez le numéro Mobile Money.");
       return;
@@ -418,52 +433,65 @@ export default function Checkout() {
       let current = quote;
       let created = attempt.order;
       if (!created) {
-        try {
-          current = await quoteOrder({
-            restaurant_id: cart.restaurantId,
-            items: quoteItems,
-            dropoff_lat: dropoffLat,
-            dropoff_lng: dropoffLng,
-            tip: tipAmount,
-            delivery_mode: deliveryMode,
-            promo_code: appliedPromo?.code,
-          });
-          setQuote(current);
-        } catch (err) {
-          if (
-            err instanceof ApiError &&
-            err.problem.code === "quick_delivery_unavailable"
-          ) {
-            setDeliveryMode("standard");
+        // A create call whose answer was lost must be replayed with the same
+        // quote token, or the backend refuses the reused key (409).
+        let quoteToken = tokenToReplay(attempt, Date.now(), newIdempotencyKey);
+        if (!quoteToken) {
+          try {
             current = await quoteOrder({
               restaurant_id: cart.restaurantId,
               items: quoteItems,
               dropoff_lat: dropoffLat,
               dropoff_lng: dropoffLng,
               tip: tipAmount,
-              delivery_mode: "standard",
+              delivery_mode: deliveryMode,
               promo_code: appliedPromo?.code,
             });
             setQuote(current);
-            // Re-pin: the express to standard fallback changes the order
-            // fields and must not look like a new purchase on the next tap.
-            attempt.orderSig = buildSignatures("standard").orderSig;
-          } else {
-            throw err;
+          } catch (err) {
+            if (
+              err instanceof ApiError &&
+              err.problem.code === "quick_delivery_unavailable"
+            ) {
+              setDeliveryMode("standard");
+              current = await quoteOrder({
+                restaurant_id: cart.restaurantId,
+                items: quoteItems,
+                dropoff_lat: dropoffLat,
+                dropoff_lng: dropoffLng,
+                tip: tipAmount,
+                delivery_mode: "standard",
+                promo_code: appliedPromo?.code,
+              });
+              setQuote(current);
+              // Re-pin: the express to standard fallback changes the order
+              // fields and must not look like a new purchase on the next tap.
+              attempt.orderSig = buildSignatures("standard").orderSig;
+            } else {
+              throw err;
+            }
           }
+          quoteToken = current!.quote_token;
+          rememberCreateQuote(attempt, current!, Date.now());
         }
 
-        created = await createOrder(
-          {
-            quote_token: current!.quote_token,
-            payment_method: selectedPayment.method,
-            dropoff_lat: dropoffLat,
-            dropoff_lng: dropoffLng,
-            dropoff_address: profile.address.trim(),
-            dropoff_notes: profile.addressDetail.trim() || undefined,
-          },
-          attempt.createKey
-        );
+        try {
+          created = await createOrder(
+            {
+              quote_token: quoteToken,
+              payment_method: selectedPayment.method,
+              dropoff_lat: dropoffLat,
+              dropoff_lng: dropoffLng,
+              dropoff_address: profile.address.trim(),
+              dropoff_notes: profile.addressDetail.trim() || undefined,
+            },
+            attempt.createKey
+          );
+        } catch (err) {
+          settleCreateFailure(attempt, isOutcomeUnknown(err), newIdempotencyKey);
+          throw err;
+        }
+        attempt.createQuote = null;
         // Remember the order: a retap after a failed payment must not create a
         // second one.
         attempt.order = created;
@@ -788,6 +816,11 @@ export default function Checkout() {
               />
               <Text className="text-[16px] font-bold text-ink-muted">XAF</Text>
             </View>
+          ) : null}
+          {tipIssue ? (
+            <Text className="mt-2 text-[14px] font-semibold text-red-500" accessibilityRole="alert">
+              {tipIssue}
+            </Text>
           ) : null}
         </View>
 

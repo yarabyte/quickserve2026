@@ -15,7 +15,7 @@ import { getOrder } from "@/lib/api/orders";
 import { settlePendingCart } from "@/lib/checkout/pendingCart";
 import { useRepayOrder } from "@/lib/checkout/useRepayOrder";
 import { formatPrice } from "@/lib/format";
-import { isTerminalStatus, orderStatusLabel } from "@/lib/orderStatus";
+import { isTerminalStatus, orderStatusLabel, orderTotalLabel } from "@/lib/orderStatus";
 import { softShadow } from "@/lib/shadows";
 
 const PENDING_TIMEOUT_MS = 2 * 60 * 1000;
@@ -54,7 +54,7 @@ export default function OrderConfirmed() {
     try {
       const order = await getOrder(orderId);
       if (order.status !== statusRef.current) {
-        patchLastOrder({ status: order.status });
+        patchLastOrder({ status: order.status }, orderId);
       }
     } catch {
       // The provider confirms the payment; keep the last known status.
@@ -105,7 +105,7 @@ export default function OrderConfirmed() {
 
   const onRepay = async () => {
     const next = await repay.repay();
-    if (next && next !== statusRef.current) patchLastOrder({ status: next });
+    if (next && next !== statusRef.current) patchLastOrder({ status: next }, orderId);
     if (next === "PAYMENT_PENDING") setTimedOut(false);
   };
 
@@ -332,7 +332,7 @@ export default function OrderConfirmed() {
           ) : null}
           <View className="mt-2 flex-row justify-between border-t border-cream-border pt-3">
             <Text className="text-[18px] font-extrabold text-ink">
-              {paid ? "Total payé" : "Total"}
+              {orderTotalLabel(lastOrder.paymentMethod, lastOrder.status)}
             </Text>
             <Text className="text-[18px] font-extrabold text-ink">
               {formatPrice(lastOrder.total)}

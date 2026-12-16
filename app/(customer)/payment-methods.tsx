@@ -1,6 +1,6 @@
 import { logDev } from "@/lib/logDev";
 import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Linking,
   Pressable,
@@ -13,7 +13,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { CreditCard } from "@/components/icons";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { useProfile } from "@/context/ProfileContext";
-import { CLIENT_PAYMENT_METHODS, momoPayerRef } from "@/lib/payments";
+import {
+  availablePaymentMethods,
+  isProviderAvailable,
+  momoPayerRef,
+} from "@/lib/payments";
+import { useBootstrap } from "@/context/BootstrapContext";
 import {
   TOPUP_MAX_XAF,
   TOPUP_MIN_XAF,
@@ -36,11 +41,12 @@ import { formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { cardShadow } from "@/lib/shadows";
 
-type TopupRail = "mtn_momo" | "orange_money" | "card";
+type TopupRail = "mtn_momo" | "orange_money" | "fapshi" | "card";
 
 const RAILS: { id: TopupRail; label: string }[] = [
   { id: "mtn_momo", label: "MTN" },
   { id: "orange_money", label: "Orange" },
+  { id: "fapshi", label: "MTN/Orange (Fapshi)" },
   { id: "card", label: "Carte" },
 ];
 
@@ -111,6 +117,13 @@ function TxRow({ tx }: { tx: WalletTransaction }) {
 
 export default function PaymentMethods() {
   const { selectedPaymentId, setSelectedPaymentId, profile } = useProfile();
+  const { config } = useBootstrap();
+  const providers = config?.payment_providers;
+  const methods = useMemo(() => availablePaymentMethods(providers), [providers]);
+  const rails = useMemo(
+    () => RAILS.filter((r) => isProviderAvailable(r.id, providers)),
+    [providers]
+  );
   const [amount, setAmount] = useState(String(TOPUP_MIN_XAF));
   const [rail, setRail] = useState<TopupRail>("mtn_momo");
   const [payer, setPayer] = useState("");
@@ -158,6 +171,10 @@ export default function PaymentMethods() {
           return;
         }
         setWatchingId(null);
+        // A finished topup closes that user action: the next tap, even with the
+        // same amount and number, is a new one and needs a new key. Otherwise a
+        // refused topup would replay its refusal forever.
+        topupKeyRef.current = null;
         setNotice(statusLabel(row.status));
         const page = await getWallet().catch(() => null);
         if (!cancelled && page) setWallet(page);
@@ -280,7 +297,7 @@ export default function PaymentMethods() {
                 </Text>
               ) : null}
               <View className="mt-3 flex-row gap-2">
-                {RAILS.map((item) => (
+                {rails.map((item) => (
                   <Pressable
                     key={item.id}
                     onPress={() => setRail(item.id)}
@@ -340,7 +357,7 @@ export default function PaymentMethods() {
               <TxRow key={tx.id} tx={tx} />
             ))}
           </View>
-          {CLIENT_PAYMENT_METHODS.map((method) => {
+          {methods.map((method) => {
             const selected = method.id === selectedPaymentId;
             return (
               <Pressable

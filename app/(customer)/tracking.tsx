@@ -5,6 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CourierMap } from "@/components/CourierMap";
 import { CashNotice } from "@/components/CashNotice";
+import { ContactActions } from "@/components/chat/ContactActions";
 import { DeliveryCodeCard } from "@/components/DeliveryCodeCard";
 import { SearchRadar } from "@/components/map/SearchRadar";
 import { AnimatedDots } from "@/components/tracking/AnimatedDots";
@@ -13,42 +14,17 @@ import { StepProgress } from "@/components/tracking/StepProgress";
 import { OverlayBack } from "@/components/ui/OverlayBack";
 import { useOrderTracking } from "@/context/OrderTrackingContext";
 import { getCourierReputation } from "@/lib/api/courier";
+import { isChatWindow } from "@/lib/chat/availability";
 import {
   courierAssignmentHint,
   isLiveTrackingStatus,
   isWaitingStatus,
+  trackingChip,
 } from "@/lib/orderStatus";
 import { formatPrice } from "@/lib/format";
 import { badgeShadow, sheetShadow, softShadow } from "@/lib/shadows";
 
 const STALE_POSITION_MS = 30_000;
-
-function mapChip(status: string): { label: string; tone: "info" | "success" | "danger" } | null {
-  switch (status) {
-    case "PAYMENT_PENDING":
-    case "PAID":
-    case "ACCEPTED":
-    case "PREPARING":
-    case "READY":
-      return { label: "En préparation", tone: "info" };
-    case "COURIER_ASSIGNED":
-    case "AT_RESTAURANT":
-      return { label: "Livreur en route vers le restaurant", tone: "info" };
-    case "PICKED_UP":
-    case "DELIVERING":
-      return { label: "Livreur en route vers vous", tone: "info" };
-    case "AT_CLIENT":
-      return { label: "Votre livreur est arrivé", tone: "success" };
-    case "DELIVERED":
-      return { label: "Livrée", tone: "success" };
-    case "DELIVERY_FAILED":
-      return { label: "Livraison non aboutie", tone: "danger" };
-    case "CANCELLED":
-      return { label: "Commande annulée", tone: "danger" };
-    default:
-      return null;
-  }
-}
 
 function tsToMs(ts: number) {
   return ts < 1e12 ? ts * 1000 : ts;
@@ -127,7 +103,7 @@ export default function Tracking() {
     return () => clearInterval(timer);
   }, [live]);
 
-  const chip = mapChip(status);
+  const chip = trackingChip(status);
   const stalePosition =
     live &&
     courierPosition != null &&
@@ -317,6 +293,19 @@ export default function Tracking() {
             ) : null}
           </View>
         </View>
+
+        {lastOrder && isChatWindow(status) ? (
+          <View className="mt-3">
+            <ContactActions
+              orderId={lastOrder.orderId}
+              tone="light"
+              peerLabel="votre livreur"
+              onOpenChat={() =>
+                router.push(`/(customer)/chat/${encodeURIComponent(lastOrder.orderId)}`)
+              }
+            />
+          </View>
+        ) : null}
 
         {lastOrder ? (
           <Pressable

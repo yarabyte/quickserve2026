@@ -44,6 +44,14 @@ export function paymentSignature(i: PaymentSigInput): string {
   return [i.method, i.provider ?? "", i.payerRef ?? ""].join("|");
 }
 
+/**
+ * The quote a `createOrder` call was sent with. The backend answers 409
+ * `idempotency_key_reused` to a known key sent with a different body, and the
+ * quote token is part of that body: a retry after a lost response must replay
+ * the SAME token, not fetch a fresh one.
+ */
+export type CreateQuote = { token: string; expiresAtMs: number };
+
 export type PurchaseAttempt<O extends { id: string }> = {
   orderSig: string;
   method: string;
@@ -51,6 +59,8 @@ export type PurchaseAttempt<O extends { id: string }> = {
   createKey: string;
   payKey: string;
   order: O | null;
+  /** Set once a create call was sent; cleared when its outcome is known. */
+  createQuote?: CreateQuote | null;
 };
 
 export type AttemptPlan<O extends { id: string }> = {
@@ -133,4 +143,52 @@ export function nextPayKey(
 ): PayKeyState {
   if (prev && prev.paySig === paySig) return prev;
   return { paySig, key: newKey() };
+}
+
+/**
+ * Before creating the order: the quote token to replay, or null when a fresh
+ * quote is needed. A token that expired while its create call was still
+ * unresolved cannot be replayed, so the create key is renewed with it (a new
+ * body needs a new key). Mutates `attempt`; call it once per tap.
+ */
+export function tokenToReplay<O extends { id: string }>(
+  attempt: PurchaseAttempt<O>,
+  nowMs: number,
+  newKey: () => string
+): string | null {
+  const memo = attempt.createQuote;
+  if (!memo) return null;
+  if (memo.expiresAtMs > nowMs) return memo.token;
+  attempt.createQuote = null;
+  attempt.createKey = newKey();
+  return null;
+}
+
+/** Remember the quote a create call is about to be sent with. */
+export function rememberCreateQuote<O extends { id: string }>(
+  attempt: PurchaseAttempt<O>,
+  quote: { quote_token: string; expires_at?: string },
+  nowMs: number
+): void {
+  const expiresAtMs = quote.expires_at ? Date.parse(quote.expires_at) : NaN;
+  // No usable expiry: never replay it, which is the safe fallback.
+  attempt.createQuote = {
+    token: quote.quote_token,
+    expiresAtMs: Number.isFinite(expiresAtMs) ? expiresAtMs : nowMs,
+  };
+}
+
+/**
+ * After a failed create call. An unknown outcome (timeout, network, 5xx) keeps
+ * the key and the token so the retry replays the same request. A definite
+ * answer (a 4xx) closes the attempt: the next tap gets a new key and a new quote.
+ */
+export function settleCreateFailure<O extends { id: string }>(
+  attempt: PurchaseAttempt<O>,
+  outcomeUnknown: boolean,
+  newKey: () => string
+): void {
+  if (outcomeUnknown) return;
+  attempt.createQuote = null;
+  attempt.createKey = newKey();
 }

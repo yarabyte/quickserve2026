@@ -1,4 +1,4 @@
-import { shouldApplyStatus } from "@/lib/checkout/statusGuard";
+import { shouldApplyStatus, mergeOrderPatch } from "@/lib/checkout/statusGuard";
 import { isPaidStatus, markCartPending, settlePendingCart, resetPendingCart } from "@/lib/checkout/pendingCart";
 import { isSafeRedirectUrl } from "@/lib/checkout/safeUrl";
 
@@ -56,5 +56,34 @@ describe("isSafeRedirectUrl", () => {
     expect(isSafeRedirectUrl("https://")).toBe(false);
     expect(isSafeRedirectUrl("https://a.com/ b")).toBe(false);
     expect(isSafeRedirectUrl(undefined)).toBe(false);
+  });
+});
+
+describe("mergeOrderPatch", () => {
+  type O = { orderId: string; status: string; total: number };
+  const last: O = { orderId: "O-NEW", status: "PAID", total: 4600 };
+
+  it("ignores a patch aimed at another order (an old one opened from the history)", () => {
+    expect(mergeOrderPatch(last, { status: "DELIVERED" }, "O-OLD")).toBe(last);
+  });
+
+  it("applies a patch aimed at the remembered order", () => {
+    expect(mergeOrderPatch(last, { status: "ACCEPTED" }, "O-NEW")?.status).toBe("ACCEPTED");
+  });
+
+  it("never moves the status backwards, but keeps the other fields of the patch", () => {
+    const later: O = { ...last, status: "PREPARING" };
+    const out = mergeOrderPatch(later, { status: "PAID", total: 5000 }, "O-NEW");
+    expect(out?.status).toBe("PREPARING");
+    expect(out?.total).toBe(5000);
+  });
+
+  it("still lets a cancellation through, and tolerates no previous order", () => {
+    expect(mergeOrderPatch(last, { status: "CANCELLED" }, "O-NEW")?.status).toBe("CANCELLED");
+    expect(mergeOrderPatch<O>(null, { status: "PAID" }, "O-NEW")).toBeNull();
+  });
+
+  it("without an order id it behaves like the old merge (still guarded on status)", () => {
+    expect(mergeOrderPatch(last, { total: 1 })?.total).toBe(1);
   });
 });

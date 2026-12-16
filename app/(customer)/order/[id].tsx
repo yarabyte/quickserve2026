@@ -183,7 +183,7 @@ export default function OrderDetail() {
     try {
       const next = await getOrder(id);
       setOrder((prev) => (prev && prev.status === next.status ? prev : next));
-      if (next.status !== "PAYMENT_PENDING") patchLastOrder({ status: next.status });
+      if (next.status !== "PAYMENT_PENDING") patchLastOrder({ status: next.status }, id);
     } catch {
       // keep the last known state
     } finally {
@@ -257,7 +257,7 @@ export default function OrderDetail() {
                 const next = await cancelOrder(id, "changement d'avis");
                 setOrder(next);
                 setCancellation({ ...cancellation, cancelable: false });
-                patchLastOrder({ status: next.status });
+                patchLastOrder({ status: next.status }, id);
               } catch (err) {
                 if (err instanceof ApiError && err.problem.code === "order_modified") {
                   await load();
@@ -269,11 +269,22 @@ export default function OrderDetail() {
                   err instanceof ApiError &&
                   err.problem.code === "transition_forbidden"
                 ) {
-                  await load();
-                  Alert.alert(
-                    "Annulation impossible",
-                    "Cette commande ne peut plus être annulée."
-                  );
+                  // Often the first attempt went through and only its answer
+                  // was lost: read the order before telling the customer no.
+                  const fresh = await getOrder(id).catch(() => null);
+                  if (fresh) {
+                    setOrder(fresh);
+                    patchLastOrder({ status: fresh.status }, id);
+                  }
+                  if (fresh?.status === "CANCELLED") {
+                    setCancellation({ ...cancellation, cancelable: false });
+                  } else {
+                    await load();
+                    Alert.alert(
+                      "Annulation impossible",
+                      "Cette commande ne peut plus être annulée."
+                    );
+                  }
                 } else {
                   Alert.alert(
                     "Annulation impossible",

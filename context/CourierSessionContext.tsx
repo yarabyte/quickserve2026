@@ -93,6 +93,7 @@ import {
 } from "@/lib/courier/backgroundLocation";
 import { fetchCourierOrdersHistory } from "@/lib/courier/ordersHistory";
 import { classifyCourierPush, offerFromPushData } from "@/lib/courier/offerPayload";
+import { shouldOpenChat } from "@/lib/courier/messagePush";
 import { openExternalNavigation } from "@/lib/courier/maps";
 import {
   clearActiveMission,
@@ -692,10 +693,18 @@ export function CourierSessionProvider({
   const handlePush = useCallback(
     (
       data: Record<string, unknown> | null,
-      notice?: { title?: string | null; body?: string | null }
+      notice?: { title?: string | null; body?: string | null },
+      opts?: { tapped?: boolean }
     ) => {
       if (!onlineRef.current && !(__DEV__ && isCourierApp)) return;
       const classified = classifyCourierPush(data);
+      if (classified.kind === "message") {
+        // Only a tap opens the chat; `navigate` reuses it if it is already open.
+        if (shouldOpenChat(classified, opts?.tapped === true, missionRef.current)) {
+          router.navigate("/(courier)/chat");
+        }
+        return;
+      }
       if (classified.kind === "offer" && classified.offer) {
         presentOffer(classified.offer);
         return;
@@ -913,10 +922,14 @@ export function CourierSessionProvider({
         if (handledResponseIds.current.has(id)) return;
         handledResponseIds.current.add(id);
       }
-      handlePushRef.current(notificationData(n.notification.request.content), {
-        title: n.notification.request.content.title,
-        body: n.notification.request.content.body,
-      });
+      handlePushRef.current(
+        notificationData(n.notification.request.content),
+        {
+          title: n.notification.request.content.title,
+          body: n.notification.request.content.body,
+        },
+        { tapped: true }
+      );
       // Push may be incomplete — immediately re-check the offers inbox.
       if (onlineRef.current && !hasActiveMission(missionRef.current)) {
         void listCourierOffers()

@@ -21,6 +21,7 @@ function CustomerStack() {
         <Stack.Screen name="order-confirmed" options={{ animation: "fade" }} />
         <Stack.Screen name="order/[id]" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="tracking" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="chat/[id]" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="edit-profile" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="addresses" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="payment-methods" options={{ animation: "slide_from_right" }} />

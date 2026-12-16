@@ -1,5 +1,6 @@
 import { authedRequest } from "@/lib/api/client";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
+import { createIntentStore, runIntent } from "@/lib/api/intent";
 
 export type OrderStatus =
   | "DRAFT"
@@ -19,7 +20,11 @@ export type OrderStatus =
 
 export type PaymentMethodKind = "cash" | "wallet" | "mobile_money" | "card";
 export type DeliveryMode = "standard" | "quick_delivery";
-export type MobileMoneyProvider = "mtn_momo" | "orange_money";
+/**
+ * `fapshi` : un seul fournisseur pour MTN et Orange (l'opérateur est déduit du numéro).
+ * Il n'est proposé que si le serveur le liste dans `payment_providers` (GET /config).
+ */
+export type MobileMoneyProvider = "mtn_momo" | "orange_money" | "fapshi";
 
 export type QuoteItem = {
   item_id: string;
@@ -339,14 +344,24 @@ export function getCancellation(orderId: string, signal?: AbortSignal) {
   );
 }
 
+/**
+ * One stable key per order while an annulation's outcome is unknown (timeout,
+ * network, 5xx): a retry replays the same request. A fresh key would hit an
+ * order that is already cancelled and come back as "annulation impossible".
+ */
+const cancelIntents = createIntentStore();
+
 export function cancelOrder(orderId: string, reason: string) {
-  return authedRequest<Order>(
-    `/orders/${encodeURIComponent(orderId)}/cancel`,
-    {
-      method: "POST",
-      body: { reason },
-      idempotencyKey: newIdempotencyKey(),
-    }
+  return runIntent(
+    cancelIntents,
+    `cancel:${orderId}`,
+    { reason },
+    ({ key, body }) =>
+      authedRequest<Order>(`/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: "POST",
+        body,
+        idempotencyKey: key,
+      })
   );
 }
 

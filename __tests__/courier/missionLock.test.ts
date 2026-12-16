@@ -35,6 +35,15 @@ describe("missionLockRedirect", () => {
     expect(missionLockRedirect(mission("delivering"), "/onboarding")).toBeNull();
   });
 
+  it("keeps the chat with the customer reachable during a mission, and only that", () => {
+    for (const status of ["to_pickup", "at_restaurant", "delivering", "at_client"]) {
+      expect(missionLockRedirect(mission(status), "/chat")).toBeNull();
+    }
+    // Any other screen still bounces back to the mission.
+    expect(missionLockRedirect(mission("delivering"), "/earnings")).toBe("/(courier)/dropoff");
+    expect(missionLockRedirect(mission("to_pickup"), "/settings")).toBe("/(courier)/pickup");
+  });
+
   it("lets go for a status this build does not know instead of trapping the courier", () => {
     expect(missionLockRedirect(mission("some_new_status"), "/home")).toBeNull();
   });

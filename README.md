@@ -101,6 +101,8 @@ The courier app uses a neutral dark theme with the Quick Serve orange as the act
 |---|---|
 | `docs/COURIER-UI.md` | Courier design rules: tokens, components, accessibility and layout checks |
 | `docs/BACKEND-NAVIGATION-CONTRACT.md` | Navigation payload, error handling, open questions for the backend |
+| `docs/PAYMENT-AUDIT.md` | Payment audit: defects verified and fixed, items only reported, questions for the backend |
+| `docs/PAYMENT-FAPSHI.md` (backend repo) | Fapshi Mobile Money: activation, flow, limits, what is not tested |
 | `docs/uat-api-matrix.md` | UAT scenarios and the list of endpoints the code calls |
 | `docs/uat-exit-criteria.md` | Exit criteria and the current proof for each |
 

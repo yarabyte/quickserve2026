@@ -1,4 +1,4 @@
-export type ClientPushDestination = "tracking" | "order";
+export type ClientPushDestination = "tracking" | "order" | "chat";
 
 export type ClientPush = {
   kind: string;
@@ -25,6 +25,9 @@ function pickString(
   }
   return undefined;
 }
+
+/** Un message du livreur : le toucher ouvre la conversation. */
+const MESSAGE = /message/;
 
 const ADJUSTMENT =
   /item|adjust|substitut|unavailable|indispon/;
@@ -62,7 +65,7 @@ export function parseClientPush(
     orderId,
     missionId: pickString(nested, "mission_id", "missionId"),
     urgent,
-    destination: ADJUSTMENT.test(kind) ? "order" : "tracking",
+    destination: MESSAGE.test(kind) ? "chat" : ADJUSTMENT.test(kind) ? "order" : "tracking",
   };
 }
 

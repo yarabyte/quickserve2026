@@ -56,7 +56,7 @@ export function createWalletTopup(
   body: {
     amount: number;
     method: "mobile_money" | "card";
-    provider?: "mtn_momo" | "orange_money" | "card";
+    provider?: "mtn_momo" | "orange_money" | "fapshi" | "card";
     payer_ref?: string;
     return_url?: string;
   },

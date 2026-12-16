@@ -170,5 +170,22 @@ Constats faits en lisant le code, sans appareil ni serveur réel. Ce qui suit d�
 1. **Lire le service. Fait : `GET /v1/courier/shift`.** Répond `{"shift": {id, courier_id, zone_id?, started_at}}` ou `{"shift": null}`, `no-store`. L'app l'appelle à la réouverture, juste après avoir repris le service depuis son stockage : sur `null`, sans course en cours, elle passe hors ligne, coupe le GPS et efface son drapeau local, sans renvoyer de fermeture (le serveur l'a déjà faite). Une réponse inconnue (404/405 sur un ancien serveur, corps illisible) ou une requête qui échoue garde l'état local. Les builds de test locaux (`__DEV__` + app coursier) ne sont jamais coupés.
 2. **Service oublié. Fait : fermeture automatique.** Le serveur ferme une session sans ping depuis `COURIER_SHIFT_IDLE_MINUTES` minutes (15 par défaut, 0 désactive), jamais pendant une mission (`assigned`, `to_pickup`, `at_restaurant`, `delivering`), repasse le coursier `offline` et compte chaque fermeture (`qs_courier_idle_shifts_closed_total`). Le signe de vie du téléphone (60 s) reste sous ce délai : le téléphone ne se fait donc pas couper tant que l'app tourne.
 3. **Coût de `/missions/{id}/navigation`. Fait : cache serveur.** Le dernier tracé est resservi 10 s tant que le coursier a bougé de moins de 40 m, pour la même destination, le même véhicule et la même langue. Le contrôle d'accès passe avant le cache (une mission annulée répond toujours 409) et les erreurs ne sont jamais mises en cache. `origin` et `route.generated_at` décrivent le calcul d'origine, pas la requête. L'app les lit dans `lib/nav/parse.ts` mais ne s'en sert nulle part : aucun effet aujourd'hui, à garder en tête si une logique de fraîcheur s'y appuie un jour.
-4. **Notifications coursier.** `offer_withdrawn` était confondue avec une nouvelle offre dans l'app (corrigé). `order_message` est reconnue mais n'ouvre rien tant que l'écran de messagerie n'est pas livré.
+4. **Notifications coursier.** `offer_withdrawn` était confondue avec une nouvelle offre dans l'app (corrigé). `order_message` : au toucher de la notification, l'app ouvre la messagerie de la course en cours (jamais quand la notification arrive pendant que l'app est ouverte : le badge du bouton « Message » suffit). Côté client, le toucher d'une notification dont le `kind` ou l'`event` contient `message` ouvre la conversation de la commande.
 
+## Paiement (16/12)
+
+Détail et statuts dans [PAYMENT-AUDIT.md](PAYMENT-AUDIT.md) ; le fournisseur Fapshi dans `docs/PAYMENT-FAPSHI.md` (dépôt backend).
+
+**Réponses apportées côté serveur** (branche `feat/courier-navigation`, non testées sur un vrai prestataire)
+
+- **Question 4 (changement de moyen) : fait.** `POST /orders/{id}/pay` enregistre le moyen réellement utilisé quand il diffère de celui de la commande, tant qu'elle est en `DRAFT`.
+- **Question 5 (après un refus) : fait pour un refus net.** La commande repasse `DRAFT` ; une issue inconnue reste `PAYMENT_PENDING`.
+- **`GET /v1/config`** expose `payment_providers` (la liste des fournisseurs enregistrés). L'app n'affiche l'option Fapshi que si elle y figure ; un serveur plus ancien, sans ce champ, la masque.
+
+**Nouvelles questions**
+
+9. `POST /orders` : la clé d'idempotence est-elle vérifiée avant le jeton de devis ? Un rejeu avec un jeton périmé renvoie-t-il la commande créée ?
+10. Plafond de pourboire côté serveur (l'app plafonne à 20 000 XAF) ?
+11. `total_cash` et `total_charged` : quand diffèrent-ils, et lequel montrer au client ?
+12. Remboursement automatique pour Mobile Money et carte ? Les brouillons non payés expirent-ils ?
+13. Capture tardive d'un prestataire sur une commande annulée : crédit, remboursement ou revue manuelle ?

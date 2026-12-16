@@ -1,4 +1,4 @@
-import { shouldApplyStatus } from "@/lib/checkout/statusGuard";
+import { mergeOrderPatch, shouldApplyStatus } from "@/lib/checkout/statusGuard";
 import { foregroundInterval } from "@/lib/foregroundInterval";
 import { logDev } from "@/lib/logDev";
 import React, {
@@ -181,7 +181,8 @@ type OrderTrackingContextValue = {
   trackingLink: TrackingLink;
   usingNativeIsland: boolean;
   confirmOrder: (order: ConfirmedOrder) => void;
-  patchLastOrder: (patch: Partial<ConfirmedOrder>) => void;
+  /** `orderId` : ne touche la dernière commande que si c'est bien elle. */
+  patchLastOrder: (patch: Partial<ConfirmedOrder>, orderId?: string) => void;
   startTracking: (orderId?: string) => void;
   completeTracking: () => void;
   refreshOrder: () => Promise<Order | null>;
@@ -397,6 +398,10 @@ export function OrderTrackingProvider({
         router.push(`/(customer)/order/${id}`);
         return;
       }
+      if (push.destination === "chat") {
+        router.navigate(`/(customer)/chat/${id}`);
+        return;
+      }
       router.push(`/(customer)/tracking?id=${id}`);
     },
     [startTracking]
@@ -482,9 +487,12 @@ export function OrderTrackingProvider({
     [session?.accountId]
   );
 
-  const patchLastOrder = useCallback((patch: Partial<ConfirmedOrder>) => {
-    setLastOrder((prev) => (prev ? { ...prev, ...patch } : prev));
-  }, []);
+  const patchLastOrder = useCallback(
+    (patch: Partial<ConfirmedOrder>, orderId?: string) => {
+      setLastOrder((prev) => mergeOrderPatch(prev, patch, orderId));
+    },
+    []
+  );
 
   const refreshOrder = useCallback(async () => {
     const id = watchingId ?? lastOrder?.orderId;
