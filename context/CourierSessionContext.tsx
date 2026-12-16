@@ -142,6 +142,8 @@ type Coords = {
   ts?: number;
   /** Horizontal accuracy in metres, when the device reports it. */
   accuracy?: number;
+  /** Ground speed in m/s, when the device reports a valid one. */
+  speed?: number;
 };
 
 type CourierSessionValue = {
@@ -1080,6 +1082,8 @@ export function CourierSessionProvider({
       heading: candidate.heading ?? undefined,
       ts: candidate.ts,
       accuracy: candidate.accuracy ?? undefined,
+      speed:
+        candidate.speed != null && candidate.speed >= 0 ? candidate.speed : undefined,
     };
     coordsRef.current = next;
     setCoords(next);

@@ -362,6 +362,14 @@ export type OrderEta = {
   range?: { min_sec?: number; max_sec?: number };
   attribution?: string;
   message?: string;
+  /**
+   * Tracé restant du livreur jusqu'au client, `[lng, lat]`, calculé par le
+   * serveur. Absent quand le routage est indisponible : l'app ne dessine alors
+   * aucun faux tracé.
+   */
+  route?: { distance_meters?: number; coordinates?: number[][] } | null;
+  /** Dernière position connue du livreur, utile avant le premier point du flux. */
+  courier?: { lat?: number; lng?: number; at?: string } | null;
 };
 
 export type ItemAdjustment = {

@@ -28,10 +28,12 @@ import {
   type TrackingResponse,
 } from "@/lib/api/orders";
 import { ApiError, apiBaseUrl } from "@/lib/api/client";
+import { indexRoute, parseEtaRoute, type EtaBase, type RouteShape } from "@/lib/map/liveTrack";
 import {
   canShowDeliveryCode,
   courierAssignmentHint,
   isActiveOrderStatus,
+  isLiveTrackingStatus,
   isTerminalStatus,
   orderEtaMinutes,
   orderProgressStep,
@@ -151,6 +153,13 @@ export type ConfirmedOrder = {
   rated?: boolean;
 };
 
+export type EtaDetail = {
+  /** Tracé restant calculé par le serveur ; `null` s'il n'en a pas fourni. */
+  route: RouteShape | null;
+  /** Base du décompte, `null` quand le serveur n'a donné aucune durée. */
+  base: EtaBase | null;
+};
+
 type OrderTrackingContextValue = {
   active: boolean;
   phase: TrackingPhase;
@@ -166,6 +175,8 @@ type OrderTrackingContextValue = {
   adoptDeliveryCode: (code: DeliveryCode) => void;
   etaLabel: string | null;
   etaAttribution: string | null;
+  /** Dernière relève de l'ETA : tracé restant et base du décompte. `null` sans relève. */
+  etaDetail: EtaDetail | null;
   trackingLink: TrackingLink;
   usingNativeIsland: boolean;
   confirmOrder: (order: ConfirmedOrder) => void;
@@ -284,6 +295,7 @@ export function OrderTrackingProvider({
   const [liveEta, setLiveEta] = useState<number | null>(null);
   const [etaLabel, setEtaLabel] = useState<string | null>(null);
   const [etaAttribution, setEtaAttribution] = useState<string | null>(null);
+  const [etaDetail, setEtaDetail] = useState<EtaDetail | null>(null);
   const [trackingLink, setTrackingLink] = useState<TrackingLink>("idle");
   const activityIdRef = useRef<string | null>(null);
 
@@ -705,8 +717,14 @@ export function OrderTrackingProvider({
     setLiveEta(null);
     setEtaLabel(null);
     setEtaAttribution(null);
+    setEtaDetail(null);
   }, [watchingId]);
 
+  // En direct, l'ETA et le tracé sont relus toutes les 20 s (le serveur met le
+  // résultat en cache 15 s) ; avant la prise en charge, une fois par minute suffit.
+  const etaLive =
+    tracking?.live === true ||
+    isLiveTrackingStatus(order?.status ?? tracking?.status ?? "");
   useEffect(() => {
     if (!watchingId || isTerminalStatus(order?.status ?? "")) return;
     let cancelled = false;
@@ -721,6 +739,9 @@ export function OrderTrackingProvider({
             `${Math.max(0, Math.round(minSec / 60))}–${Math.max(0, Math.round(maxSec / 60))} min`
           );
         }
+        const remainingSec =
+          eta.remaining_sec ??
+          (eta.remaining_min != null ? eta.remaining_min * 60 : undefined);
         const minutes =
           eta.remaining_min ??
           eta.eta_min ??
@@ -731,17 +752,43 @@ export function OrderTrackingProvider({
               : undefined);
         if (minutes != null) setLiveEta(minutes);
         setEtaAttribution(eta.attribution?.trim() || null);
+
+        const route = parseEtaRoute(eta.route);
+        const routeMeters = route
+          ? route.distanceMeters || indexRoute(route)?.totalMeters || 0
+          : 0;
+        setEtaDetail({
+          route,
+          base:
+            remainingSec != null && Number.isFinite(remainingSec)
+              ? { remainingSec, remainingMeters: routeMeters, fetchedAtMs: Date.now() }
+              : null,
+        });
+
+        // Avant le premier point du flux, la dernière position connue place déjà le livreur.
+        const seed = eta.courier;
+        if (
+          (etaLive || eta.live === true) &&
+          seed &&
+          Number.isFinite(seed.lat) &&
+          Number.isFinite(seed.lng)
+        ) {
+          // ts 0 : « âge inconnu », tout vrai point du flux le remplace.
+          setCourierPosition((prev) =>
+            prev ?? { lat: seed.lat as number, lng: seed.lng as number, ts: 0 }
+          );
+        }
       } catch {
         // ETA is meaningful once a courier is moving; keep the last value.
       }
     };
     void load();
-    const interval = setInterval(() => void load(), 60_000);
+    const interval = setInterval(() => void load(), etaLive ? 20_000 : 60_000);
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [watchingId, order?.status]);
+  }, [watchingId, order?.status, etaLive]);
 
   useEffect(() => {
     const status = tracking?.status ?? "";
@@ -894,6 +941,7 @@ export function OrderTrackingProvider({
       phase,
       etaLabel,
       etaAttribution,
+      etaDetail,
       trackingLink,
       totalSteps: ORDER_PROGRESS_STEPS,
       lastOrder,
@@ -915,6 +963,7 @@ export function OrderTrackingProvider({
       phase,
       etaLabel,
       etaAttribution,
+      etaDetail,
       trackingLink,
       lastOrder,
       order,

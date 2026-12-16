@@ -86,6 +86,22 @@ les deux passent par `POST /orders/{id}/delivery-proof` avec `kind: "code"`.
 
 Le client reçoit un push `order_cash_received` (`order_id`, `cash_received`, `change`) : l'app ouvre le suivi de la commande.
 
+## Suivi client en direct (16/12)
+
+L'écran de suivi du client lit `GET /orders/{id}/eta` pour dessiner le tracé du livreur et décompter l'arrivée.
+
+| Champ | Usage dans l'app |
+| --- | --- |
+| `route.coordinates` (`[lng, lat]`) | Tracé restant, dessiné en trait plein. La partie déjà parcourue disparaît quand le livreur avance. Sans `route`, l'app garde le trait droit pointillé vers l'adresse, et ne dessine aucun faux tracé. |
+| `route.distance_meters` | Longueur de référence du décompte et des kilomètres restants. |
+| `remaining_sec` | Base du décompte. Entre deux relèves, le temps restant suit l'avancement du livreur sur le tracé et ne remonte jamais ; la relève suivante le recale. |
+| `courier` | Place le livreur dès l'ouverture de l'écran, avant le premier point du flux `/track`. Le flux le remplace dès qu'un point arrive. |
+
+- **Cadence.** En livraison (`PICKED_UP`, `DELIVERING`, `AT_CLIENT`) l'app relit l'ETA toutes les 20 s, une fois par minute avant. Le cache serveur de 15 s correspond.
+- **Marqueur.** Il glisse le long du tracé et tourne avec la route. Quand le livreur s'écarte de plus de 60 m, il retombe sur le trait droit jusqu'au prochain tracé.
+- **Vitesse affichée.** Elle est déduite de deux positions successives, lissée, et retirée si aucune position n'arrive pendant 15 s. L'app n'envoie rien au serveur pour ça.
+- **Unité de `ts`.** L'app accepte des secondes ou des millisecondes pour l'horodatage des positions, mais le flux `/track` et `GET /couriers/{id}/position` devraient en choisir une seule. À confirmer.
+
 ## Erreurs
 
 Le backend ne renvoie jamais de ligne droite en repli. L'app non plus : elle n'en trace pas.

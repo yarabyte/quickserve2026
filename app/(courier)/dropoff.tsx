@@ -30,6 +30,7 @@ import { colors } from "@/lib/design/tokens";
 import { missionStatusLabel } from "@/lib/courier/missionLabel";
 import { formatDistance, formatDuration } from "@/lib/nav/format";
 import { useMissionBackGuard } from "@/lib/courier/useMissionBackGuard";
+import { useSpeedKmh } from "@/lib/map/useSpeed";
 import { useGuidance } from "@/lib/nav/useGuidance";
 import { stopNavSpeech } from "@/lib/navSpeech";
 
@@ -66,6 +67,11 @@ export default function CourierDropoff() {
         ?.route ?? null,
     speak: speakNav,
   });
+  const speedKmh = useSpeedKmh(
+    liveFix && liveFix.ts != null
+      ? { lat: liveFix.lat, lng: liveFix.lng, ts: liveFix.ts, mps: liveFix.speed }
+      : null
+  );
   const [handoverError, setHandoverError] = useState<string | null>(null);
   const [swipeKey, setSwipeKey] = useState(0);
   const [absentLeft, setAbsentLeft] = useState(0);
@@ -281,7 +287,7 @@ export default function CourierDropoff() {
             onRetry={() => void refreshNavigation("client")}
           />
         ) : guidance ? (
-          <GuidanceBanner update={guidance} top={insets.top + 58} />
+          <GuidanceBanner update={guidance} top={insets.top + 58} speedKmh={speedKmh} />
         ) : null}
       </View>
 

@@ -6,10 +6,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CourierMap } from "@/components/CourierMap";
 import { CashNotice } from "@/components/CashNotice";
 import { DeliveryCodeCard } from "@/components/DeliveryCodeCard";
+import { SearchRadar } from "@/components/map/SearchRadar";
+import { AnimatedDots } from "@/components/tracking/AnimatedDots";
+import { LiveArrival } from "@/components/tracking/LiveArrival";
+import { StepProgress } from "@/components/tracking/StepProgress";
 import { OverlayBack } from "@/components/ui/OverlayBack";
 import { useOrderTracking } from "@/context/OrderTrackingContext";
 import { getCourierReputation } from "@/lib/api/courier";
-import { courierAssignmentHint, isLiveTrackingStatus } from "@/lib/orderStatus";
+import {
+  courierAssignmentHint,
+  isLiveTrackingStatus,
+  isWaitingStatus,
+} from "@/lib/orderStatus";
 import { formatPrice } from "@/lib/format";
 import { badgeShadow, sheetShadow, softShadow } from "@/lib/shadows";
 
@@ -62,6 +70,7 @@ export default function Tracking() {
     adoptDeliveryCode,
     etaLabel,
     etaAttribution,
+    etaDetail,
     trackingLink,
     usingNativeIsland,
     startTracking,
@@ -106,6 +115,11 @@ export default function Tracking() {
 
   const status = lastOrder?.status ?? tracking?.status ?? "";
   const live = isLiveTrackingStatus(status);
+  const waiting = isWaitingStatus(status);
+  const hasMap =
+    courierPosition != null ||
+    (order?.dropoff_lat != null && order?.dropoff_lng != null) ||
+    (tracking?.dropoff_lat != null && tracking?.dropoff_lng != null);
 
   useEffect(() => {
     if (!live) return;
@@ -145,9 +159,7 @@ export default function Tracking() {
   return (
     <View className="flex-1 bg-cream-bg">
       <View className="flex-1">
-        {courierPosition ||
-        (order?.dropoff_lat != null && order?.dropoff_lng != null) ||
-        (tracking?.dropoff_lat != null && tracking?.dropoff_lng != null) ? (
+        {hasMap ? (
           <CourierMap
             courier={
               courierPosition
@@ -170,10 +182,15 @@ export default function Tracking() {
             showCourier={live}
             trailKey={lastOrder?.orderId ?? order?.id}
             insets={{ top: insets.top + 110, bottom: 80 }}
+            routePath={live ? etaDetail?.route?.path : null}
+            straightFallback={!etaDetail?.route}
           />
         ) : (
           <View className="flex-1 bg-[#D7E4D4]" />
         )}
+        {waiting ? (
+          <SearchRadar top={insets.top + 110} bottom={80} withIcon={!hasMap} />
+        ) : null}
         <LinearGradient
           colors={["rgba(14,12,11,0.28)", "rgba(14,12,11,0)"]}
           style={{ position: "absolute", left: 0, right: 0, top: 0, height: 140 }}
@@ -225,37 +242,27 @@ export default function Tracking() {
           </View>
         ) : null}
 
-        <View className="mb-4 flex-row items-center justify-between">
-          <View>
-            <Text className="text-[15px] font-semibold text-ink-muted">
-              Arrivée estimée
-            </Text>
-            <Text className="text-[26px] font-extrabold tracking-tight text-ink">
-              {delivered || failed || tracking?.status === "AT_CLIENT"
-                ? "—"
-                : etaLabel || `${phase.etaMinutes} min`}
-            </Text>
-          </View>
-          <View className="items-end">
-            <Text className="text-[15px] font-semibold text-ink-muted">Statut</Text>
-            <Text className="text-[16px] font-extrabold text-brand">
-              {delivered ? "Livrée" : phase.status}
-            </Text>
-          </View>
+        <LiveArrival
+          live={live}
+          hidden={delivered || failed || tracking?.status === "AT_CLIENT"}
+          fallbackLabel={etaLabel || `${phase.etaMinutes} min`}
+          statusLabel={delivered ? "Livrée" : phase.status}
+          detail={etaDetail}
+          courier={courierPosition}
+        />
+
+        <View className="mb-4">
+          <StepProgress total={totalSteps} step={phase.progressStep} finished={delivered} />
         </View>
 
-        <View className="mb-4 flex-row gap-1.5">
-          {Array.from({ length: totalSteps }).map((_, i) => (
-            <View
-              key={i}
-              className={`h-[5px] flex-1 rounded-full ${
-                delivered || i < phase.progressStep ? "bg-brand" : "bg-cream-border"
-              }`}
-            />
-          ))}
+        <View className="mb-4 flex-row flex-wrap items-center">
+          <Text className="text-[16px] font-medium text-ink-muted">{message}</Text>
+          {waiting ? (
+            <View className="ml-1.5">
+              <AnimatedDots />
+            </View>
+          ) : null}
         </View>
-
-        <Text className="mb-4 text-[16px] font-medium text-ink-muted">{message}</Text>
 
         {waitingLeftSec != null ? (
           <View className="mb-4 rounded-2xl bg-brand-tint px-3.5 py-3">

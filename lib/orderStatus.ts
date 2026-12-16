@@ -12,6 +12,17 @@ export const LIVE_TRACKING_STATUSES: OrderStatus[] = [
   "AT_CLIENT",
 ];
 
+/** Commande payée mais pas encore en route : on attend le restaurant ou un livreur. */
+export const WAITING_STATUSES: OrderStatus[] = [
+  "PAYMENT_PENDING",
+  "PAID",
+  "ACCEPTED",
+  "PREPARING",
+  "READY",
+  "COURIER_ASSIGNED",
+  "AT_RESTAURANT",
+];
+
 export const DELIVERY_CODE_STATUSES: OrderStatus[] = [
   "PICKED_UP",
   "DELIVERING",
@@ -110,6 +121,10 @@ export function isTerminalStatus(status: OrderStatus | string): boolean {
 
 export function isLiveTrackingStatus(status: OrderStatus | string): boolean {
   return LIVE_TRACKING_STATUSES.includes(status as OrderStatus);
+}
+
+export function isWaitingStatus(status: OrderStatus | string): boolean {
+  return WAITING_STATUSES.includes(status as OrderStatus);
 }
 
 export function canShowDeliveryCode(status: OrderStatus | string): boolean {

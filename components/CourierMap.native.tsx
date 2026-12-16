@@ -13,6 +13,7 @@ import { CourierPin } from "@/components/map/CourierPin";
 import { PulsingDropoff } from "@/components/map/PulsingDropoff";
 import { RecenterButton } from "@/components/map/RecenterButton";
 import { distanceMeters, type LatLng } from "@/lib/map/geo";
+import { useRouteIndex, useTrimmedRoute } from "@/lib/map/useRouteIndex";
 import { useSmoothCourier } from "@/lib/map/useSmoothCourier";
 import { useTrail } from "@/lib/map/useTrail";
 import { type CourierMapProps, usablePoint as usable } from "@/lib/mapTiles";
@@ -74,7 +75,10 @@ export function CourierMap({
 
   const target = showCourier && usable(courier) ? courier : null;
   const there = usable(destination) ? destination : null;
-  const smooth = useSmoothCourier(target);
+  // With a planned route the marker rides the road and the part already driven fades.
+  const routeIndex = useRouteIndex(routePath);
+  const smooth = useSmoothCourier(target, routeIndex);
+  const drawnRoute = useTrimmedRoute(routeIndex, smooth?.position ?? null);
   const trail = useTrail(target, trailKey);
 
   const mapStyle = dark ? MAP_STYLES.dark : MAP_STYLES.light;
@@ -217,10 +221,10 @@ export function CourierMap({
 
   const routeShape = useMemo<FeatureCollection>(
     () =>
-      hasRoute
-        ? { type: "FeatureCollection", features: [line(routePath)] }
+      hasRoute && drawnRoute && drawnRoute.length >= 2
+        ? { type: "FeatureCollection", features: [line(drawnRoute)] }
         : EMPTY,
-    [hasRoute, routePath]
+    [hasRoute, drawnRoute]
   );
 
   const remainingShape = useMemo<FeatureCollection>(
