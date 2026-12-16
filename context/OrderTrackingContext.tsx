@@ -160,6 +160,10 @@ type OrderTrackingContextValue = {
   tracking: TrackingResponse | null;
   courierPosition: CourierPosition | null;
   deliveryCode: DeliveryCode | null;
+  /** Le code a expiré : le client peut en demander un nouveau. */
+  deliveryCodeExpired: boolean;
+  /** Reprend un code régénéré sans attendre la prochaine relève. */
+  adoptDeliveryCode: (code: DeliveryCode) => void;
   etaLabel: string | null;
   etaAttribution: string | null;
   trackingLink: TrackingLink;
@@ -275,6 +279,7 @@ export function OrderTrackingProvider({
   const [courierPosition, setCourierPosition] =
     useState<CourierPosition | null>(null);
   const [deliveryCode, setDeliveryCode] = useState<DeliveryCode | null>(null);
+  const [deliveryCodeExpired, setDeliveryCodeExpired] = useState(false);
   const [watchingId, setWatchingId] = useState<string | null>(null);
   const [liveEta, setLiveEta] = useState<number | null>(null);
   const [etaLabel, setEtaLabel] = useState<string | null>(null);
@@ -429,6 +434,7 @@ export function OrderTrackingProvider({
       setTracking(null);
       setCourierPosition(null);
       setDeliveryCode(null);
+      setDeliveryCodeExpired(false);
       setWatchingId(confirmed.orderId);
       const accountId = session?.accountId;
       if (accountId) {
@@ -486,6 +492,7 @@ export function OrderTrackingProvider({
       setTracking(null);
       setCourierPosition(null);
       setDeliveryCode(null);
+      setDeliveryCodeExpired(false);
       setWatchingId(null);
       setActive(false);
       return;
@@ -577,6 +584,7 @@ export function OrderTrackingProvider({
                 : prev
             );
             setDeliveryCode(null);
+            setDeliveryCodeExpired(false);
             completeTracking();
             stopPolling();
           }
@@ -607,6 +615,7 @@ export function OrderTrackingProvider({
         }
         if (isTerminalStatus(overlay.order.status)) {
           setDeliveryCode(null);
+          setDeliveryCodeExpired(false);
         }
 
         if (overlay.tracking) {
@@ -645,7 +654,10 @@ export function OrderTrackingProvider({
         if (canShowDeliveryCode(overlay.order.status)) {
           try {
             const code = await getDeliveryCode(watchingId);
-            if (!cancelled) setDeliveryCode(code);
+            if (!cancelled) {
+              setDeliveryCode(code);
+              setDeliveryCodeExpired(false);
+            }
           } catch (err) {
             if (overlay.code) {
               setDeliveryCode(overlay.code);
@@ -655,6 +667,8 @@ export function OrderTrackingProvider({
                 err.problem.code === "delivery_code_expired")
             ) {
               setDeliveryCode(null);
+              // Expiré : on garde de quoi proposer un nouveau code.
+              setDeliveryCodeExpired(err.problem.code === "delivery_code_expired");
             }
           }
         }
@@ -869,6 +883,11 @@ export function OrderTrackingProvider({
     }
   }, [active, phase]);
 
+  const adoptDeliveryCode = useCallback((code: DeliveryCode) => {
+    setDeliveryCode(code);
+    setDeliveryCodeExpired(false);
+  }, []);
+
   const value = useMemo(
     () => ({
       active,
@@ -882,6 +901,8 @@ export function OrderTrackingProvider({
       tracking,
       courierPosition,
       deliveryCode,
+      deliveryCodeExpired,
+      adoptDeliveryCode,
       usingNativeIsland,
       confirmOrder,
       patchLastOrder,
@@ -900,6 +921,8 @@ export function OrderTrackingProvider({
       tracking,
       courierPosition,
       deliveryCode,
+      deliveryCodeExpired,
+      adoptDeliveryCode,
       usingNativeIsland,
       confirmOrder,
       patchLastOrder,

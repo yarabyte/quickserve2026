@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CourierMap } from "@/components/CourierMap";
+import { CashNotice } from "@/components/CashNotice";
+import { DeliveryCodeCard } from "@/components/DeliveryCodeCard";
 import { OverlayBack } from "@/components/ui/OverlayBack";
 import { useOrderTracking } from "@/context/OrderTrackingContext";
 import { getCourierReputation } from "@/lib/api/courier";
@@ -56,6 +58,8 @@ export default function Tracking() {
     tracking,
     courierPosition,
     deliveryCode,
+    deliveryCodeExpired,
+    adoptDeliveryCode,
     etaLabel,
     etaAttribution,
     trackingLink,
@@ -263,6 +267,8 @@ export default function Tracking() {
           </View>
         ) : null}
 
+        <CashNotice order={order} />
+
         {delivered ? (
           <View className="mb-4 rounded-[20px] border border-success/25 bg-success/10 px-4 py-4">
             <Text className="text-[17px] font-extrabold text-success">
@@ -272,21 +278,13 @@ export default function Tracking() {
               Le code a été validé. Votre commande {lastOrder?.orderNumber} a bien été remise.
             </Text>
           </View>
-        ) : deliveryCode ? (
-          <View
-            style={softShadow}
-            className="mb-4 items-center rounded-[20px] border border-cream-border bg-cream-card px-4 py-4"
-          >
-            <Text className="text-[14px] font-bold tracking-wide text-ink-muted">
-              CODE DE REMISE
-            </Text>
-            <Text className="mt-1 text-[32px] font-extrabold tracking-[4px] text-ink">
-              {deliveryCode.code}
-            </Text>
-            <Text className="mt-1 text-center text-[14px] font-medium text-ink-muted">
-              Communique ce code au coursier pour confirmer la livraison.
-            </Text>
-          </View>
+        ) : lastOrder ? (
+          <DeliveryCodeCard
+            orderId={lastOrder.orderId}
+            code={deliveryCode}
+            expired={deliveryCodeExpired}
+            onChange={adoptDeliveryCode}
+          />
         ) : null}
 
         <View className="flex-row items-center gap-3.5 rounded-[20px] border border-cream-border bg-cream-card p-3.5">

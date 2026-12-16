@@ -24,6 +24,8 @@ import { useOrderTracking } from "@/context/OrderTrackingContext";
 import { useProfile } from "@/context/ProfileContext";
 import { settlePendingCart } from "@/lib/checkout/pendingCart";
 import { useRepayOrder } from "@/lib/checkout/useRepayOrder";
+import { CashNotice } from "@/components/CashNotice";
+import { DeliveryCodeCard } from "@/components/DeliveryCodeCard";
 import { ApiError } from "@/lib/api/client";
 import {
   cancelOrder,
@@ -97,6 +99,7 @@ export default function OrderDetail() {
   const { clearPromo } = useProfile();
   const repay = useRepayOrder(id);
   const [localCode, setLocalCode] = useState<DeliveryCode | null>(null);
+  const [codeExpired, setCodeExpired] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
   const [snapshot, setSnapshot] = useState<OrderSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -142,11 +145,17 @@ export default function OrderDetail() {
       if (canShowDeliveryCode(next.status)) {
         try {
           setLocalCode(await getDeliveryCode(id));
-        } catch {
+          setCodeExpired(false);
+        } catch (codeErr) {
           setLocalCode(null);
+          setCodeExpired(
+            codeErr instanceof ApiError &&
+              codeErr.problem.code === "delivery_code_expired"
+          );
         }
       } else {
         setLocalCode(null);
+        setCodeExpired(false);
       }
     } catch (err) {
       setError(
@@ -464,9 +473,16 @@ export default function OrderDetail() {
   const canClaim =
     order.status === "DELIVERED" || order.status === "DELIVERY_FAILED";
   const canRate = order.status === "DELIVERED" && !rated;
+  // Deux sources : le suivi en direct et la lecture de cet écran. Après une
+  // régénération, la plus récente (expiration la plus lointaine) est la bonne.
+  const trackedCode = lastOrder?.orderId === order.id ? deliveryCode : null;
   const code =
-    (lastOrder?.orderId === order.id ? deliveryCode : null) ?? localCode;
-  const showCode = !!code;
+    trackedCode && localCode
+      ? Date.parse(localCode.expires_at) > Date.parse(trackedCode.expires_at)
+        ? localCode
+        : trackedCode
+      : (trackedCode ?? localCode);
+  const showCode = !!code || codeExpired;
 
   return (
     <View className="flex-1 bg-cream-bg">
@@ -555,18 +571,18 @@ export default function OrderDetail() {
             </View>
           ) : null}
 
+          <CashNotice order={order} />
+
           {showCode ? (
-            <View
-              style={softShadow}
-              className="mb-4 items-center rounded-[22px] border border-cream-border bg-white px-4 py-5"
-            >
-              <Text className="text-[14px] font-bold tracking-wide text-ink-muted">
-                CODE DE REMISE
-              </Text>
-              <Text className="mt-1 text-[32px] font-extrabold tracking-[4px] text-ink">
-                {code.code}
-              </Text>
-            </View>
+            <DeliveryCodeCard
+              orderId={order.id}
+              code={code}
+              expired={codeExpired}
+              onChange={(next) => {
+                setLocalCode(next);
+                setCodeExpired(false);
+              }}
+            />
           ) : null}
 
           {items.length > 0 ? (

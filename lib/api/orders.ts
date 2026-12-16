@@ -178,6 +178,12 @@ export type DeliveryCode = {
   order_id: string;
   code: string;
   expires_at: string;
+  /** Contenu du QR code (`QS1.<commande>.<code>`). Absent sur un ancien serveur. */
+  qr_payload?: string;
+  /** 5 essais ratés : le code ne vaut plus tant qu'il n'est pas régénéré. */
+  locked?: boolean;
+  attempts_left?: number;
+  refreshes_left?: number;
 };
 
 export type CancellationPreview = {
@@ -308,6 +314,21 @@ export function getDeliveryCode(orderId: string, signal?: AbortSignal) {
   return authedRequest<DeliveryCode>(
     `/orders/${encodeURIComponent(orderId)}/delivery-code`,
     { signal }
+  );
+}
+
+/**
+ * Remplace le code de remise (perdu, expiré, bloqué). L'ancien cesse de valoir.
+ * La clé suit le code qu'on remplace (`previousExpiry`) : deux appuis sur le
+ * même code ne consomment qu'une régénération, le code suivant a sa clé.
+ */
+export function refreshDeliveryCode(orderId: string, previousExpiry = "expired") {
+  return authedRequest<DeliveryCode>(
+    `/orders/${encodeURIComponent(orderId)}/delivery-code/refresh`,
+    {
+      method: "POST",
+      idempotencyKey: `delivery-code-refresh:${orderId}:${previousExpiry}`,
+    }
   );
 }
 

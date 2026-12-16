@@ -1,5 +1,9 @@
 import { ApiError, authedRequest, authedUpload } from "@/lib/api/client";
-import { parseNavigationResponse } from "@/lib/nav/parse";
+import {
+  parseNavigationResponse,
+  type NavHandover,
+  type NavPayment,
+} from "@/lib/nav/parse";
 import type { NavRoute } from "@/lib/nav/types";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
 
@@ -114,6 +118,12 @@ export type NavigationPoint = {
   lat: number;
   lng: number;
   address?: string;
+  /** Consignes du client (portail, étage, repère), seulement vers le client. */
+  notes?: string;
+  /** Montant à encaisser, seulement pour une commande payée en espèces. */
+  payment?: NavPayment;
+  /** État du code de remise : prêt, validé, bloqué, essais restants. */
+  handover?: NavHandover;
   /** Present when the backend returns a real route (geometry + steps). */
   route?: NavRoute;
   origin?: { lat: number; lng: number };
@@ -508,6 +518,8 @@ export function updateMissionStatus(
     reason?: string;
     lat?: number;
     lng?: number;
+    /** Espèces remises par le client, à la clôture d'une commande payée en espèces. */
+    cash_received?: number;
   },
   idempotencyKey: string = newIdempotencyKey()
 ) {
@@ -529,6 +541,32 @@ export function completeRouteStop(missionId: string, stopId: string | number) {
       idempotencyKey: newIdempotencyKey(),
     }
   );
+}
+
+/**
+ * GET /courier/missions/active: the courier's current mission according to
+ * the server, used when the phone lost its local copy (reinstall).
+ * Returns null when the server says there is none, and undefined when the
+ * backend does not know the route yet (404/405 from an older deployment).
+ */
+export async function getActiveCourierMission(
+  signal?: AbortSignal
+): Promise<Mission | null | undefined> {
+  let raw: unknown;
+  try {
+    raw = await authedRequest<unknown>("/courier/missions/active", { signal });
+  } catch (err) {
+    if (err instanceof ApiError && (err.problem.status === 404 || err.problem.status === 405)) {
+      return undefined;
+    }
+    throw err;
+  }
+  const root = asRecord(raw);
+  // Plain `{ mission }`, or the `{ success, data: { mission } }` envelope.
+  const body = asRecord(root?.data) ?? root;
+  if (!body || body.mission == null) return null;
+  const mission = missionFromUnknown(body.mission);
+  return mission && !terminalMission(mission.status) ? mission : null;
 }
 
 export function getMissionNavigation(

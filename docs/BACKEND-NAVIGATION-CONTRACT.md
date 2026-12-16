@@ -48,32 +48,57 @@ Ce document décrit ce que l'app attend de cette réponse et ce qu'elle en fait.
 
 ## Comment l'app lit la réponse
 
-| Champ | Usage |
-|---|---|
-| `geometry.coordinates` | Tracé sur la carte. L'ordre est `[longitude, latitude]` (GeoJSON). L'app inverse les paires. Une paire hors limites est ignorée. |
-| `geometry.encoding` | Doit valoir `geojson` ou être absent. Toute autre valeur rend la route inutilisable. |
-| `steps[].start_location` / `end_location` | L'app place chaque étape sur le tracé en projetant ces deux points. Il n'y a pas d'index dans la polyligne. |
-| `steps[].voice_instruction` | Texte lu à voix haute. À défaut, l'app lit `instruction`. |
-| `steps[].distance_meters` | Sert aux annonces « dans 300 mètres… ». L'app les déclenche elle-même à partir de la distance restante. |
-| `maneuver` | Gardé tel quel, sans liste fermée. Sert à choisir l'icône du bandeau. |
-| `route.duration_seconds` | Durée de base. L'ETA affichée est corrigée par la vitesse réellement observée (rapport borné entre 0,6 et 1,8). |
-| `generated_at` | Ancienneté de la route. |
+| Champ                                         | Usage                                                                                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `geometry.coordinates`                      | Tracé sur la carte. L'ordre est `[longitude, latitude]` (GeoJSON). L'app inverse les paires. Une paire hors limites est ignorée. |
+| `geometry.encoding`                         | Doit valoir `geojson` ou être absent. Toute autre valeur rend la route inutilisable.                                              |
+| `steps[].start_location` / `end_location` | L'app place chaque étape sur le tracé en projetant ces deux points. Il n'y a pas d'index dans la polyligne.                        |
+| `steps[].voice_instruction`                 | Texte lu à voix haute. À défaut, l'app lit `instruction`.                                                                       |
+| `steps[].distance_meters`                   | Sert aux annonces « dans 300 mètres… ». L'app les déclenche elle-même à partir de la distance restante.                       |
+| `maneuver`                                  | Gardé tel quel, sans liste fermée. Sert à choisir l'icône du bandeau.                                                            |
+| `route.duration_seconds`                    | Durée de base. L'ETA affichée est corrigée par la vitesse réellement observée (rapport borné entre 0,6 et 1,8).                |
+| `generated_at`                              | Ancienneté de la route.                                                                                                             |
 
 Une route a besoin d'au moins 2 points valides. Sinon l'app garde le marqueur de destination, n'affiche ni tracé ni consigne vocale, et montre au coursier « Itinéraire indisponible pour le moment » avec un bouton Réessayer.
+
+## Remise et encaissement (16/12)
+
+Ajoutés par le backend (`docs/REMISE-ET-ESPECES.md` côté serveur). L'app les lit si
+elle les trouve et reste valable avec un serveur plus ancien.
+
+`destination` vers le client peut contenir, en plus de `address` :
+
+| Champ | Usage |
+| ----- | ----- |
+| `notes` | Consignes du client (portail, étage, repère). Affichées avant et pendant la remise. |
+| `payment.method`, `payment.amount_to_collect`, `payment.currency` | Montant à encaisser pour une commande en espèces. Sans `amount_to_collect`, l'app n'affiche aucun encaissement. |
+| `handover.code_ready`, `verified`, `locked`, `attempts_left` | État du code de remise. `verified` permet de terminer la course même si le téléphone a perdu la preuve ; `locked` désactive la saisie et propose de relire l'état. |
+
+`POST /missions/{id}/status` avec `completed` envoie `cash_received` pour une commande en
+espèces. L'app le valide avant l'envoi (jamais inférieur au dû) ; le serveur répond
+`422 cash_insufficient` sinon. Un montant corrigé repart avec une nouvelle clé d'idempotence,
+un rejeu après coupure garde la même.
+
+Côté client, `GET /orders/{id}/delivery-code` donne `qr_payload` (`QS1.<commande>.<code>`)
+affiché en QR code, et `POST /orders/{id}/delivery-code/refresh` remplace un code perdu,
+expiré ou bloqué (trois fois au plus). Le livreur scanne le QR (caméra) ou tape le code ;
+les deux passent par `POST /orders/{id}/delivery-proof` avec `kind: "code"`.
+
+Le client reçoit un push `order_cash_received` (`order_id`, `cash_received`, `change`) : l'app ouvre le suivi de la commande.
 
 ## Erreurs
 
 Le backend ne renvoie jamais de ligne droite en repli. L'app non plus : elle n'en trace pas.
 
-| Code | Sens | Ce que voit le coursier | Réessayer |
-|---|---|---|---|
-| 401 | Non authentifié | Rafraîchissement du jeton, puis nouvel essai automatique | auto |
-| 403 | Mission non autorisée | « Cette course ne vous est pas attribuée. » | non |
-| 404 | Mission inconnue | « Course introuvable. » | non |
-| 409 | Mission terminée ou annulée | « Cette course est déjà terminée ou annulée. » | non |
-| 422 | Coordonnées ou route invalides | « Adresse ou itinéraire invalide. Utilisez votre GPS externe. » | oui |
-| 503 | Redis ou Valhalla indisponible | « Calcul d'itinéraire indisponible. Réessayez dans un instant. » | oui |
-| réseau / délai dépassé | Pas de réponse en 20 s | « Pas de connexion… » ou « Le serveur met trop de temps… » | oui |
+| Code                       | Sens                            | Ce que voit le coursier                                              | Réessayer |
+| -------------------------- | ------------------------------- | -------------------------------------------------------------------- | ---------- |
+| 401                        | Non authentifié                | Rafraîchissement du jeton, puis nouvel essai automatique            | auto       |
+| 403                        | Mission non autorisée          | « Cette course ne vous est pas attribuée. »                       | non        |
+| 404                        | Mission inconnue                | « Course introuvable. »                                            | non        |
+| 409                        | Mission terminée ou annulée   | « Cette course est déjà terminée ou annulée. »                 | non        |
+| 422                        | Coordonnées ou route invalides | « Adresse ou itinéraire invalide. Utilisez votre GPS externe. »   | oui        |
+| 503                        | Redis ou Valhalla indisponible  | « Calcul d'itinéraire indisponible. Réessayez dans un instant. » | oui        |
+| réseau / délai dépassé | Pas de réponse en 20 s         | « Pas de connexion… » ou « Le serveur met trop de temps… »     | oui        |
 
 Sur chaque erreur, le bouton « Itinéraire » reste actif et ouvre le GPS du téléphone. Le dernier tracé valide est conservé tant que l'étape visée est la même. Quand l'étape change (restaurant puis client), il est effacé pour ne pas guider vers l'ancien point.
 

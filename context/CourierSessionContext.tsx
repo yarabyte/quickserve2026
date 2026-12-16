@@ -54,6 +54,7 @@ import {
   liftCourierRest,
   pauseCourierRest,
   resumeCourierRest,
+  getActiveCourierMission,
   getMissionNavigation,
   getMissionRoutePlan,
   listCourierOffers,
@@ -190,9 +191,9 @@ type CourierSessionValue = {
     to?: "restaurant" | "client"
   ) => Promise<NavigationPoint | null>;
   submitPickupCode: (code: string) => Promise<void>;
-  submitDeliveryCode: (code: string) => Promise<void>;
+  submitDeliveryCode: (code: string, cashReceived?: number) => Promise<void>;
   /** Retries the completion after a proof the server already accepted. */
-  finishDelivery: () => Promise<void>;
+  finishDelivery: (cashReceived?: number) => Promise<void>;
   submitDeliveryPhoto: (input: {
     fileUri: string;
     mimeType: string;
@@ -324,6 +325,10 @@ export function CourierSessionProvider({
   const handledResponseIds = useRef(new Set<string>());
   const offerRef = useRef(incomingOffer);
   const missionRef = useRef(mission);
+  const navigationRef = useRef(navigation);
+  useEffect(() => {
+    navigationRef.current = navigation;
+  }, [navigation]);
   const pathnameRef = useRef(pathname);
   const lastPingAt = useRef(0);
   const lastAcceptedFix = useRef<GpsFix | null>(null);
@@ -772,8 +777,20 @@ export function CourierSessionProvider({
       void startCourierBackgroundLocation().catch((err) => logDev("courier-session", err));
     });
     const restoringFor = session.accountId;
-    void loadActiveMission(restoringFor).then(async (stored) => {
-      if (!stored || accountRef.current !== restoringFor) return;
+    void loadActiveMission(restoringFor).then(async (local) => {
+      if (accountRef.current !== restoringFor) return;
+      let stored = local;
+      if (!stored) {
+        // Nothing on the phone (reinstall, cleared storage): ask the server
+        // whether a mission is still running for this courier.
+        const remote = await getActiveCourierMission().catch((err) => {
+          logDev("courier-session", err);
+          return undefined;
+        });
+        if (!remote || accountRef.current !== restoringFor) return;
+        stored = { mission: remote, offer: null };
+        void saveActiveMission(restoringFor, remote, null);
+      }
       // Never resurrect a mission the courier has finished or left meanwhile.
       if (archivedMissionId.current === stored.mission.id) return;
       if (missionRef.current) return;
@@ -1626,7 +1643,7 @@ export function CourierSessionProvider({
   const advanceMission = useCallback(
     async (
       status: MissionStatus,
-      extra?: { orderId?: string; reason?: string }
+      extra?: { orderId?: string; reason?: string; cashReceived?: number }
     ) => {
       const current = missionRef.current;
       if (!current) {
@@ -1684,12 +1701,20 @@ export function CourierSessionProvider({
             reason: step === status ? extra?.reason : undefined,
             lat: liveCoords.lat,
             lng: liveCoords.lng,
+            // Only on the closing step, and only when the order is paid in cash.
+            cash_received:
+              step === status && step === "completed"
+                ? extra?.cashReceived
+                : undefined,
           };
           // Same key and same body on a retry after a timeout: the server
-          // replays its answer instead of answering 409.
+          // replays its answer instead of answering 409. The amount is part of
+          // the action: a corrected amount is a new request, not a replay.
           const next = await runIntent(
             intents,
-            `status:${current.id}:${step}`,
+            `status:${current.id}:${step}${
+              body.cash_received !== undefined ? `:cash${body.cash_received}` : ""
+            }`,
             body,
             (intent) => updateMissionStatus(current.id, intent.body, intent.key)
           );
@@ -1735,9 +1760,9 @@ export function CourierSessionProvider({
    * The mission is archived only when the server answers a terminal status.
    */
   const finishDeliveredMission = useCallback(
-    async (orderId: string) => {
+    async (orderId: string, cashReceived?: number) => {
       if (!missionRef.current) return;
-      await advanceMission("completed", { orderId });
+      await advanceMission("completed", { orderId, cashReceived });
     },
     [advanceMission]
   );
@@ -1783,7 +1808,7 @@ export function CourierSessionProvider({
   );
 
   const submitDeliveryCode = useCallback(
-    async (code: string) => {
+    async (code: string, cashReceived?: number) => {
       const current = missionRef.current;
       const orderId = primaryOrderId();
       if (!current || !orderId) {
@@ -1824,7 +1849,7 @@ export function CourierSessionProvider({
           );
           await markDeliveryProof(proofFor);
         }
-        await finishDeliveredMission(orderId);
+        await finishDeliveredMission(orderId, cashReceived);
       } finally {
         setActionBusy(false);
       }
@@ -1840,11 +1865,19 @@ export function CourierSessionProvider({
     ]
   );
 
-  const finishDelivery = useCallback(async () => {
+  const finishDelivery = useCallback(async (cashReceived?: number) => {
     const current = missionRef.current;
     const orderId = primaryOrderId();
     if (!current || !orderId) return;
-    if (deliveryProofRef.current !== `${current.id}:${orderId}`) {
+    // The proof counts when this phone recorded it, or when the server says the
+    // code was already used (reinstall, another phone).
+    const serverVerified =
+      navigationRef.current?.order_id === orderId &&
+      navigationRef.current.handover?.verified === true;
+    if (
+      deliveryProofRef.current !== `${current.id}:${orderId}` &&
+      !serverVerified
+    ) {
       throw new ApiError({
         status: 409,
         code: "delivery_code_required",
@@ -1854,7 +1887,7 @@ export function CourierSessionProvider({
     }
     setActionBusy(true);
     try {
-      await finishDeliveredMission(orderId);
+      await finishDeliveredMission(orderId, cashReceived);
     } finally {
       setActionBusy(false);
     }

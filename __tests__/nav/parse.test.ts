@@ -81,3 +81,53 @@ describe("parseNavigationResponse", () => {
     expect(parseNavigationResponse(null)).toBeNull();
   });
 });
+
+describe("remise et encaissement", () => {
+  const withDestination = (destination: Record<string, unknown>) => ({
+    success: true,
+    data: {
+      mission_id: "MIS-1",
+      order_id: "ORD-1",
+      target: "client",
+      destination: { latitude: 3.87, longitude: 11.52, address: "Bastos", ...destination },
+    },
+  });
+
+  it("lit les consignes, le montant à encaisser et l'état de la remise", () => {
+    const parsed = parseNavigationResponse(
+      withDestination({
+        notes: "Portail bleu, 2e étage",
+        payment: { method: "cash", amount_to_collect: 17500, currency: "XAF" },
+        handover: { code_ready: true, verified: false, locked: false, attempts_left: 3 },
+      })
+    );
+    expect(parsed?.notes).toBe("Portail bleu, 2e étage");
+    expect(parsed?.payment).toEqual({ method: "cash", amountToCollect: 17500, currency: "XAF" });
+    expect(parsed?.handover).toEqual({
+      codeReady: true,
+      verified: false,
+      locked: false,
+      attemptsLeft: 3,
+    });
+  });
+
+  it("reste valable avec un ancien serveur qui n'envoie rien de tout ça", () => {
+    const parsed = parseNavigationResponse(withDestination({}));
+    expect(parsed).toMatchObject({ lat: 3.87, lng: 11.52, address: "Bastos" });
+    expect(parsed?.notes).toBeUndefined();
+    expect(parsed?.payment).toBeUndefined();
+    expect(parsed?.handover).toBeUndefined();
+  });
+
+  it("n'invente pas de montant pour une commande déjà payée", () => {
+    const parsed = parseNavigationResponse(withDestination({ payment: { method: "mobile_money" } }));
+    expect(parsed?.payment).toEqual({ method: "mobile_money", amountToCollect: undefined, currency: undefined });
+  });
+
+  it("borne les essais restants", () => {
+    const parsed = parseNavigationResponse(
+      withDestination({ handover: { code_ready: true, attempts_left: 99 } })
+    );
+    expect(parsed?.handover?.attemptsLeft).toBe(5);
+  });
+});

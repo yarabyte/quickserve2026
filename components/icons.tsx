@@ -401,3 +401,24 @@ export function Power({ size = 20, color = "#FFFFFF", strokeWidth = 2.4 }: IconP
     </Svg>
   );
 }
+
+export function QrCode({ size = 20, color = "#FFFFFF", strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke(strokeWidth)}>
+      <Rect x={3.5} y={3.5} width={6.5} height={6.5} rx={1.2} />
+      <Rect x={14} y={3.5} width={6.5} height={6.5} rx={1.2} />
+      <Rect x={3.5} y={14} width={6.5} height={6.5} rx={1.2} />
+      <Path d="M14 14h2.5v2.5H14zM18 18h2.5M18 14h2.5M14 20.5V18" />
+    </Svg>
+  );
+}
+
+export function Banknote({ size = 20, color = "#FFFFFF", strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke(strokeWidth)}>
+      <Rect x={2.5} y={6} width={19} height={12} rx={2.2} />
+      <Circle cx={12} cy={12} r={2.6} />
+      <Path d="M6 9.5v.01M18 14.5v.01" />
+    </Svg>
+  );
+}

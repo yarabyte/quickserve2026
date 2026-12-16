@@ -11,10 +11,10 @@ const EAS_PROJECT_IDS = {
 };
 
 const COURIER_LOCATION_TEXT =
-  "Quick Serve Coursier utilise ta position pour te proposer des courses à proximité.";
+  "Quick Serve Coursier utilise votre position pour vous proposer des courses à proximité.";
 
 const COURIER_BG_LOCATION_TEXT =
-  "Quick Serve Coursier utilise ta position en arrière-plan pour rester visible pendant ton shift et recevoir des offres.";
+  "Quick Serve Coursier utilise votre position en arrière-plan pour rester visible pendant votre service et recevoir des offres.";
 
 function courierPlugin(plugin) {
   const name = Array.isArray(plugin) ? plugin[0] : plugin;
@@ -37,9 +37,9 @@ function courierPlugin(plugin) {
       "expo-image-picker",
       {
         photosPermission:
-          "Quick Serve Coursier a besoin d’accéder à tes photos pour tes documents et ta photo de profil.",
+          "Quick Serve Coursier a besoin d’accéder à vos photos pour vos documents et votre photo de profil.",
         cameraPermission:
-          "Quick Serve Coursier utilise l’appareil photo pour la preuve de livraison et tes documents.",
+          "Quick Serve Coursier utilise l’appareil photo pour la preuve de livraison et vos documents.",
         microphonePermission: false,
       },
     ];
@@ -93,6 +93,21 @@ module.exports = ({ config }) => {
       },
     ],
     "expo-task-manager",
+    // Scan du QR code de remise : réservé au coursier. Le client n'a pas à
+    // demander la caméra (voir blockedPermissions plus bas).
+    ...(isCourier
+      ? [
+          [
+            "expo-camera",
+            {
+              cameraPermission:
+                "Quick Serve Coursier utilise l’appareil photo pour scanner le QR code de remise du client.",
+              microphonePermission: false,
+              recordAudioAndroid: false,
+            },
+          ],
+        ]
+      : []),
   ];
 
   const courierInfoPlist = {
@@ -101,7 +116,7 @@ module.exports = ({ config }) => {
     NSLocationAlwaysAndWhenInUseUsageDescription: COURIER_BG_LOCATION_TEXT,
     NSLocationAlwaysUsageDescription: COURIER_BG_LOCATION_TEXT,
     NSMotionUsageDescription:
-      "Quick Serve Coursier utilise les capteurs de mouvement pour affiner ta position pendant les courses.",
+      "Quick Serve Coursier utilise les capteurs de mouvement pour affiner votre position pendant les courses.",
     UIBackgroundModes: ["location", "remote-notification", "fetch"],
   };
 
@@ -137,6 +152,16 @@ module.exports = ({ config }) => {
             },
           }
         : {}),
+      // expo-camera est lié aux deux builds et son manifeste ajoute CAMERA :
+      // l'app client ne s'en sert pas, elle ne doit pas la demander.
+      ...(isCourier
+        ? {}
+        : {
+            blockedPermissions: [
+              "android.permission.CAMERA",
+              "android.permission.RECORD_AUDIO",
+            ],
+          }),
       permissions: [
         ...new Set([
           ...(config.android?.permissions ?? []),

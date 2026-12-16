@@ -77,6 +77,7 @@ const mockApi = {
   updateMissionStatus: jest.fn(),
   submitDeliveryProof: jest.fn(),
   getMissionNavigation: jest.fn(),
+  getActiveCourierMission: jest.fn(),
 };
 jest.mock("@/lib/api/courier", () => {
   const actual = jest.requireActual("@/lib/api/courier");
@@ -86,6 +87,7 @@ jest.mock("@/lib/api/courier", () => {
     updateMissionStatus: (...a: unknown[]) => mockApi.updateMissionStatus(...a),
     submitDeliveryProof: (...a: unknown[]) => mockApi.submitDeliveryProof(...a),
     getMissionNavigation: (...a: unknown[]) => mockApi.getMissionNavigation(...a),
+    getActiveCourierMission: (...a: unknown[]) => mockApi.getActiveCourierMission(...a),
     getMissionRoutePlan: async () => null,
     getCourierCash: async () => ({ cash_balance: 0, ceiling: 50000, remaining: 50000 }),
     getCourierEarnings: async () => null,
@@ -148,6 +150,7 @@ beforeEach(() => {
     lng: 11.52,
     address: "Bastos",
   });
+  mockApi.getActiveCourierMission.mockResolvedValue(null);
   mockRouter.replace.mockReset();
 });
 
@@ -156,6 +159,44 @@ afterEach(() => {
 });
 
 describe("CourierSessionProvider · course en cours", () => {
+  it("reprend depuis le serveur la course que le téléphone a perdue", async () => {
+    mockApi.getActiveCourierMission.mockResolvedValue({
+      id: "MIS-9",
+      status: "delivering",
+      order_ids: ["ORD-9"],
+    });
+    await mount();
+    await flush();
+    expect(session.mission?.id).toBe("MIS-9");
+    expect(mockApi.getMissionNavigation).toHaveBeenCalledWith("MIS-9", "client");
+    // The redirect is queued as a microtask, which Jest's fake timers hold.
+    act(() => jest.runAllTicks());
+    expect(mockRouter.replace).toHaveBeenCalledWith("/(courier)/dropoff");
+    // Kept on the phone so the next launch does not depend on the network.
+    expect(JSON.parse(mockDisk.get("qs_courier_active_mission_A") ?? "{}").mission?.id).toBe("MIS-9");
+  });
+
+  it("préfère la course du téléphone et reste à l'accueil sans course", async () => {
+    storeMission("A", "to_pickup");
+    const first = await mount();
+    expect(mockApi.getActiveCourierMission).not.toHaveBeenCalled();
+    expect(session.mission?.id).toBe("MIS-1");
+    act(() => jest.runAllTicks());
+    expect(mockRouter.replace).toHaveBeenCalledWith("/(courier)/pickup");
+    act(() => first.unmount());
+
+    mockDisk.clear();
+    mockRouter.replace.mockReset();
+    mockAuth.value = { session: { accountId: "B", role: "courier" } };
+    mockApi.getActiveCourierMission.mockResolvedValue(undefined);
+    await mount();
+    await flush();
+    expect(mockApi.getActiveCourierMission).toHaveBeenCalledTimes(1);
+    expect(session.mission).toBeNull();
+    act(() => jest.runAllTicks());
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
   it("ne renvoie pas le code client après une preuve acceptée et une fin de course échouée", async () => {
     storeMission("A", "near_client");
     const root = await mount();
@@ -219,6 +260,55 @@ describe("CourierSessionProvider · course en cours", () => {
     expect(retried[1]).toEqual(failed[1]);
     expect(mockApi.submitDeliveryProof).toHaveBeenCalledTimes(1);
     expect(session.mission).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("envoie le montant reçu avec la fin de course, et un montant corrigé repart avec une nouvelle clé", async () => {
+    storeMission("A", "at_client");
+    const root = await mount();
+    mockApi.submitDeliveryProof.mockResolvedValue({ id: "P1" });
+    mockApi.updateMissionStatus
+      .mockRejectedValueOnce(apiError(422, "cash_insufficient"))
+      .mockRejectedValueOnce(apiError(0, "timeout"))
+      .mockResolvedValueOnce({ id: "MIS-1", status: "completed", order_ids: ["ORD-1"] });
+
+    await act(async () => {
+      await expect(session.submitDeliveryCode("K7X4", 15000)).rejects.toThrow();
+    });
+    // Refus définitif du serveur : le montant corrigé est une nouvelle demande.
+    await act(async () => {
+      await expect(session.finishDelivery(20000)).rejects.toThrow();
+    });
+    // Délai dépassé : on ne sait pas si le serveur a appliqué, on rejoue à l'identique.
+    await act(async () => {
+      await session.finishDelivery(20000);
+    });
+
+    const [first, second, replay] = mockApi.updateMissionStatus.mock.calls;
+    expect(first[1]).toMatchObject({ status: "completed", cash_received: 15000 });
+    expect(second[1]).toMatchObject({ status: "completed", cash_received: 20000 });
+    expect(second[2]).not.toBe(first[2]);
+    expect(replay[1]).toEqual(second[1]);
+    expect(replay[2]).toBe(second[2]);
+    // Le code n'a servi qu'une fois malgré trois tentatives de clôture.
+    expect(mockApi.submitDeliveryProof).toHaveBeenCalledTimes(1);
+    expect(session.mission).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("n'envoie aucun montant quand la commande n'est pas payée en espèces", async () => {
+    storeMission("A", "at_client");
+    const root = await mount();
+    mockApi.submitDeliveryProof.mockResolvedValue({ id: "P1" });
+    mockApi.updateMissionStatus.mockResolvedValueOnce({
+      id: "MIS-1",
+      status: "completed",
+      order_ids: ["ORD-1"],
+    });
+    await act(async () => {
+      await session.submitDeliveryCode("K7X4");
+    });
+    expect(mockApi.updateMissionStatus.mock.calls[0][1].cash_received).toBeUndefined();
     act(() => root.unmount());
   });
 

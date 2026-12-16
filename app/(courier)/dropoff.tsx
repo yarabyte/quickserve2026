@@ -1,11 +1,9 @@
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,8 +11,13 @@ import { CourierMap } from "@/components/CourierMap";
 import { GuidanceBanner } from "@/components/map/GuidanceBanner";
 import { NavigationErrorBanner } from "@/components/map/NavigationErrorBanner";
 import { AddressCard } from "@/components/courier/AddressCard";
+import {
+  HandoverPanel,
+  type HandoverSubmit,
+} from "@/components/courier/HandoverPanel";
 import { MissionSheet, MissionStepper } from "@/components/courier/MissionSheet";
 import { MissionSosButton } from "@/components/courier/MissionSosButton";
+import { NoticeCard } from "@/components/courier/NoticeCard";
 import { MapPinPointed } from "@/components/icons";
 import { Text } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
@@ -29,18 +32,6 @@ import { formatDistance, formatDuration } from "@/lib/nav/format";
 import { useMissionBackGuard } from "@/lib/courier/useMissionBackGuard";
 import { useGuidance } from "@/lib/nav/useGuidance";
 import { stopNavSpeech } from "@/lib/navSpeech";
-
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function sanitizeCode(value: string) {
-  return value
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .split("")
-    .filter((ch) => CODE_ALPHABET.includes(ch))
-    .join("")
-    .slice(0, 4);
-}
 
 export default function CourierDropoff() {
   const insets = useSafeAreaInsets();
@@ -57,7 +48,6 @@ export default function CourierDropoff() {
     advanceMission,
     refreshNavigation,
     submitDeliveryCode,
-    submitDeliveryPhoto,
     deliveryProofSent,
     finishDelivery,
     startClientAbsent,
@@ -76,7 +66,7 @@ export default function CourierDropoff() {
         ?.route ?? null,
     speak: speakNav,
   });
-  const [code, setCode] = useState("");
+  const [handoverError, setHandoverError] = useState<string | null>(null);
   const [swipeKey, setSwipeKey] = useState(0);
   const [absentLeft, setAbsentLeft] = useState(0);
   // True while this screen completes the delivery itself. The mission becomes
@@ -150,80 +140,44 @@ export default function CourierDropoff() {
     }
   };
 
-  const confirmCode = async () => {
+  // Une seule validation : le serveur vérifie le code, puis la course se
+  // clôt avec le montant reçu. Si le code est déjà accepté (coupure réseau
+  // entre les deux), on ne le renvoie pas : il ne sert qu'une fois.
+  const confirmHandover = async ({ code, cashReceived }: HandoverSubmit) => {
     if (finishingRef.current) return;
-    const next = sanitizeCode(code);
-    if (next.length !== 4) {
-      Alert.alert("Code", "Saisissez le code à 4 caractères donné par le client.");
-      return;
-    }
     finishingRef.current = true;
+    setHandoverError(null);
     try {
-      await submitDeliveryCode(next);
+      if (codeAccepted) {
+        await finishDelivery(cashReceived);
+      } else {
+        await submitDeliveryCode(code ?? "", cashReceived);
+      }
       router.replace("/(courier)/earnings");
     } catch (err) {
       finishingRef.current = false;
-      const codeName = err instanceof ApiError ? err.problem.code : "";
-      const codeRejected =
-        codeName === "proof_code_invalid" ||
-        codeName === "delivery_code_invalid" ||
-        codeName === "delivery_code_required";
-      Alert.alert(
-        codeRejected ? "Code refusé" : "Course non terminée",
-        codeName === "proof_code_invalid"
+      const name = err instanceof ApiError ? err.problem.code : "";
+      if (
+        name === "delivery_code_invalid" ||
+        name === "delivery_code_locked" ||
+        name === "delivery_code_required"
+      ) {
+        // Les essais restants changent : relire l'état de la remise.
+        void refreshNavigation("client");
+      }
+      setHandoverError(
+        name === "proof_code_invalid"
           ? "Le code doit faire 4 caractères."
-          : codeName === "delivery_code_invalid" ||
-              codeName === "delivery_code_required"
-            ? "Ce code n’est pas accepté. Demandez au client celui affiché dans son app."
-            : getErrorMessage(err)
+          : name === "delivery_code_required"
+            ? "Ce code n’est pas accepté. Demandez au client celui affiché dans son application."
+            : name === "cash_insufficient" ||
+                name === "delivery_code_invalid" ||
+                name === "delivery_code_locked"
+              ? err instanceof ApiError
+                ? err.problem.userMessage
+                : getErrorMessage(err)
+              : getErrorMessage(err)
       );
-    }
-  };
-
-  const confirmPhoto = async () => {
-    if (finishingRef.current) return;
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert("Appareil photo", "Autorisez l’appareil photo pour la preuve.");
-      return;
-    }
-    const shot = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.6,
-    });
-    if (shot.canceled || !shot.assets[0]) return;
-    const asset = shot.assets[0];
-    finishingRef.current = true;
-    try {
-      await submitDeliveryPhoto({
-        fileUri: asset.uri,
-        mimeType: asset.mimeType || "image/jpeg",
-        fileName: asset.fileName || "preuve.jpg",
-      });
-      router.replace("/(courier)/earnings");
-    } catch (err) {
-      finishingRef.current = false;
-      const codeName = err instanceof ApiError ? err.problem.code : "";
-      Alert.alert(
-        "Preuve non envoyée",
-        codeName === "delivery_proof_photo_invalid"
-          ? "Cette photo n’est pas rattachée à votre compte."
-          : getErrorMessage(err)
-      );
-    }
-  };
-
-  // The proof was accepted but the completion did not go through (network,
-  // distance): finish without asking the client's code again, it works once.
-  const finishAfterProof = async () => {
-    if (finishingRef.current) return;
-    finishingRef.current = true;
-    try {
-      await finishDelivery();
-      router.replace("/(courier)/earnings");
-    } catch (err) {
-      finishingRef.current = false;
-      Alert.alert("Course non terminée", getErrorMessage(err));
     }
   };
 
@@ -289,6 +243,8 @@ export default function CourierDropoff() {
 
   const atClient =
     mission.status === "at_client" || mission.status === "near_client";
+  const codeAccepted =
+    deliveryProofSent || navigation?.handover?.verified === true;
   const meta =
     guidance && !guidance.arrived
       ? `${formatDistance(guidance.remainingMeters)} · ${formatDuration(guidance.etaSeconds)}`
@@ -346,6 +302,15 @@ export default function CourierDropoff() {
 
         {!atClient ? (
           <>
+            {navigation?.notes ? (
+              <View className="mb-3">
+                <NoticeCard
+                  tone="neutral"
+                  title="Consignes du client"
+                  body={navigation.notes}
+                />
+              </View>
+            ) : null}
             <Text className="mb-3 text-caption font-medium text-cloud-faint">
               Approchez-vous à moins de 250 m, puis glissez pour signaler votre arrivée. Le code est alors envoyé au client.
             </Text>
@@ -361,55 +326,18 @@ export default function CourierDropoff() {
               onConfirm={arrived}
             />
           </>
-        ) : deliveryProofSent ? (
-          <View className="gap-3">
-            <Text className="text-caption font-medium text-cloud-faint">
-              La preuve de remise est enregistrée. Il reste à terminer la course.
-            </Text>
-            <Button
-              label="Terminer la course"
-              variant="success"
-              loading={actionBusy}
-              disabled={actionBusy}
-              onPress={() => void finishAfterProof()}
-            />
-          </View>
         ) : (
-          <View className="gap-3">
-            <View>
-              <Text className="mb-1 text-small font-semibold text-cloud-muted">
-                Code donné par le client
-              </Text>
-              <Text className="mb-2 text-caption font-medium text-cloud-faint">
-                Une photo seule ne clôture pas la course.
-              </Text>
-              <TextInput
-                value={code}
-                onChangeText={(v) => setCode(sanitizeCode(v))}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                maxLength={4}
-                placeholder="----"
-                placeholderTextColor={colors.cloudFaint}
-                accessibilityLabel="Code de livraison à 4 caractères"
-                className="h-[56px] rounded-control border border-night-border bg-night-bg text-center text-heading font-extrabold tracking-[8px] text-cloud"
-              />
-            </View>
-            <Button
-              label="Valider le code et terminer"
-              variant="success"
-              loading={actionBusy}
-              disabled={actionBusy || code.length !== 4}
-              onPress={() => void confirmCode()}
-            />
-            <Button
-              label="Preuve photo à la place du code"
-              variant="night"
-              size="md"
-              disabled={actionBusy}
-              onPress={() => void confirmPhoto()}
-            />
-          </View>
+          <HandoverPanel
+            orderId={navigation?.order_id ?? mission.order_ids?.[0]}
+            notes={navigation?.notes}
+            payment={navigation?.payment}
+            handover={navigation?.handover}
+            codeAccepted={codeAccepted}
+            busy={actionBusy}
+            error={handoverError}
+            onSubmit={(input) => void confirmHandover(input)}
+            onRefresh={() => void refreshNavigation("client")}
+          />
         )}
 
         <View className="mt-3 flex-row gap-2.5">

@@ -76,6 +76,45 @@ export function parseRoute(raw: unknown): NavRoute | null {
   };
 }
 
+/** Ce que le livreur doit encaisser : seulement pour une commande payée en espèces. */
+export type NavPayment = {
+  method: string;
+  amountToCollect?: number;
+  currency?: string;
+};
+
+/** Où en est la remise du code : jamais le code lui-même. */
+export type NavHandover = {
+  codeReady: boolean;
+  verified: boolean;
+  locked: boolean;
+  attemptsLeft: number;
+};
+
+function parsePayment(raw: unknown): NavPayment | undefined {
+  const r = rec(raw);
+  const method = str(r?.method);
+  if (!r || !method) return undefined;
+  const amount = num(r.amount_to_collect);
+  return {
+    method,
+    amountToCollect: amount !== undefined && amount >= 0 ? Math.round(amount) : undefined,
+    currency: str(r.currency),
+  };
+}
+
+function parseHandover(raw: unknown): NavHandover | undefined {
+  const r = rec(raw);
+  if (!r) return undefined;
+  const left = num(r.attempts_left);
+  return {
+    codeReady: r.code_ready === true,
+    verified: r.verified === true,
+    locked: r.locked === true,
+    attemptsLeft: left === undefined ? 5 : Math.max(0, Math.min(5, Math.round(left))),
+  };
+}
+
 export type ParsedNavigation = {
   mission_id: string;
   order_id?: string;
@@ -84,6 +123,10 @@ export type ParsedNavigation = {
   lat: number;
   lng: number;
   address?: string;
+  /** Consignes saisies par le client (portail, étage, repère). */
+  notes?: string;
+  payment?: NavPayment;
+  handover?: NavHandover;
   origin?: LatLng;
   route?: NavRoute;
 };
@@ -107,6 +150,9 @@ export function parseNavigationResponse(raw: unknown): ParsedNavigation | null {
     lat: destination.lat,
     lng: destination.lng,
     address: str(dest?.address) ?? str(data.address),
+    notes: str(dest?.notes),
+    payment: parsePayment(dest?.payment),
+    handover: parseHandover(dest?.handover),
     origin: point(data.origin) ?? undefined,
     route: parseRoute(data.route) ?? undefined,
   };

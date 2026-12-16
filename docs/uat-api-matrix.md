@@ -143,6 +143,7 @@ Il n'a pas été recoupé avec les contrats backend dans cette passe, et aucun a
 | GET | `/orders/{order_id}/tracking` |  |
 | GET | `/courier/position/{courier_id}` |  |
 | GET | `/orders/{order_id}/delivery-code` |  |
+| POST | `/orders/{order_id}/delivery-code/refresh` | oui |
 | GET | `/orders/{order_id}/cancellation` |  |
 | POST | `/orders/{order_id}/cancel` | oui |
 | GET | `/orders/{order_id}/eta` |  |
