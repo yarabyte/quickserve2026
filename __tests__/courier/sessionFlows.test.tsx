@@ -43,8 +43,20 @@ jest.mock("expo-location", () => ({
 }));
 jest.mock("expo-battery", () => ({}));
 jest.mock("@/lib/appVariant", () => ({ isCourierApp: true }));
+// Lets a test hold back the first read of one key, to reproduce a slow disk.
+const mockGate: { key: string | null; hold: Promise<void> | null; remaining: number } = {
+  key: null,
+  hold: null,
+  remaining: 0,
+};
 jest.mock("@/lib/auth/kvStore", () => ({
-  kvGet: async (k: string) => mockDisk.get(k) ?? null,
+  kvGet: async (k: string) => {
+    if (mockGate.key === k && mockGate.hold && mockGate.remaining > 0) {
+      mockGate.remaining -= 1;
+      await mockGate.hold;
+    }
+    return mockDisk.get(k) ?? null;
+  },
   kvSet: async (k: string, v: string) => {
     mockDisk.set(k, v);
   },
@@ -92,6 +104,7 @@ const mockApi = {
   getMissionNavigation: jest.fn(),
   getActiveCourierMission: jest.fn(),
   closeCourierShift: jest.fn(),
+  getCourierShift: jest.fn(),
   listCourierOffers: jest.fn(),
 };
 jest.mock("@/lib/api/courier", () => {
@@ -104,6 +117,7 @@ jest.mock("@/lib/api/courier", () => {
     getMissionNavigation: (...a: unknown[]) => mockApi.getMissionNavigation(...a),
     getActiveCourierMission: (...a: unknown[]) => mockApi.getActiveCourierMission(...a),
     closeCourierShift: (...a: unknown[]) => mockApi.closeCourierShift(...a),
+    getCourierShift: (...a: unknown[]) => mockApi.getCourierShift(...a),
     getMissionRoutePlan: async () => null,
     getCourierCash: async () => ({ cash_balance: 0, ceiling: 50000, remaining: 50000 }),
     getCourierEarnings: async () => null,
@@ -168,6 +182,7 @@ beforeEach(() => {
   });
   mockApi.getActiveCourierMission.mockResolvedValue(null);
   mockApi.closeCourierShift.mockResolvedValue({});
+  mockApi.getCourierShift.mockResolvedValue(undefined);
   mockApi.listCourierOffers.mockResolvedValue({ items: [] });
   mockBg.start.mockClear();
   mockBg.stop.mockClear();
@@ -175,6 +190,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  mockGate.key = null;
+  mockGate.hold = null;
+  mockGate.remaining = 0;
   jest.useRealTimers();
   (AppState as { currentState: string }).currentState = "active";
 });
@@ -472,6 +490,143 @@ describe("CourierSessionProvider · après une fermeture de l'app", () => {
     expect(session.online).toBe(true);
     expect(mockApi.closeCourierShift).not.toHaveBeenCalled();
     act(() => root.unmount());
+  });
+
+  describe("quand le serveur a fermé la session pendant l'absence", () => {
+    const setDev = (value: boolean) => {
+      (globalThis as { __DEV__?: boolean }).__DEV__ = value;
+    };
+    beforeEach(() => setDev(false)); // comportement de production
+    afterEach(() => setDev(true));
+
+    const settle = async () => {
+      await flush();
+      await flush();
+      await flush();
+    };
+
+    it("passe hors ligne quand le serveur n'a plus de session", async () => {
+      storeShift("A", 3 * HOUR, 2 * MIN);
+      mockApi.getCourierShift.mockResolvedValue(null);
+      const root = await mount();
+      await settle();
+      expect(mockApi.getCourierShift).toHaveBeenCalledTimes(1);
+      expect(session.online).toBe(false);
+      expect(session.shiftStartedAt).toBeNull();
+      expect(mockBg.stop).toHaveBeenCalledTimes(1);
+      // Le serveur l'a déjà fermée : rien à lui renvoyer.
+      expect(mockApi.closeCourierShift).not.toHaveBeenCalled();
+      expect(mockDisk.has("qs_courier_shift_open_A")).toBe(false);
+      act(() => root.unmount());
+    });
+
+    it("reste en ligne quand le serveur confirme la session", async () => {
+      storeShift("A", 3 * HOUR, 2 * MIN);
+      mockApi.getCourierShift.mockResolvedValue({
+        id: 1,
+        courier_id: "A",
+        zone_id: "",
+        started_at: new Date(Date.now() - 3 * HOUR).toISOString(),
+      });
+      const root = await mount();
+      await settle();
+      expect(session.online).toBe(true);
+      expect(mockBg.stop).not.toHaveBeenCalled();
+      expect(mockDisk.has("qs_courier_shift_open_A")).toBe(true);
+      act(() => root.unmount());
+    });
+
+    it("reste en ligne quand la réponse est inconnue (ancien backend)", async () => {
+      storeShift("A", 3 * HOUR, 2 * MIN);
+      mockApi.getCourierShift.mockResolvedValue(undefined);
+      const root = await mount();
+      await settle();
+      expect(session.online).toBe(true);
+      expect(mockBg.stop).not.toHaveBeenCalled();
+      act(() => root.unmount());
+    });
+
+    it("reste en ligne quand la requête échoue (réseau coupé)", async () => {
+      storeShift("A", 3 * HOUR, 2 * MIN);
+      mockApi.getCourierShift.mockRejectedValue(apiError(503, "unavailable"));
+      const root = await mount();
+      await settle();
+      expect(session.online).toBe(true);
+      expect(mockBg.stop).not.toHaveBeenCalled();
+      expect(mockDisk.has("qs_courier_shift_open_A")).toBe(true);
+      act(() => root.unmount());
+    });
+
+    it("ne coupe pas un coursier dont la course tourne, même sans session côté serveur", async () => {
+      storeShift("A", 3 * HOUR, 2 * MIN);
+      storeMission("A", "delivering");
+      mockApi.getCourierShift.mockResolvedValue(null);
+      const root = await mount();
+      await settle();
+      expect(session.online).toBe(true);
+      expect(mockBg.stop).not.toHaveBeenCalled();
+      act(() => root.unmount());
+    });
+
+    it("regarde la course enregistrée sur le téléphone, même si sa restauration est encore en cours", async () => {
+      storeShift("A", 3 * HOUR, 2 * MIN);
+      storeMission("A", "delivering");
+      mockApi.getCourierShift.mockResolvedValue(null);
+      let release!: () => void;
+      mockGate.key = "qs_courier_active_mission_A";
+      mockGate.hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      mockGate.remaining = 1; // seule la lecture de la restauration de course attend
+      const root = await mount();
+      await settle();
+      expect(session.mission).toBeNull(); // la course n'est pas encore chargée en mémoire
+      expect(session.online).toBe(true);
+      expect(mockBg.stop).not.toHaveBeenCalled();
+      await act(async () => {
+        release();
+      });
+      await settle();
+      expect(session.mission?.id).toBe("MIS-1");
+      expect(session.online).toBe(true);
+      act(() => root.unmount());
+    });
+
+    it("laisse les builds de test locaux en ligne sans session serveur", async () => {
+      setDev(true);
+      storeShift("A", 3 * HOUR, 2 * MIN);
+      mockApi.getCourierShift.mockResolvedValue(null);
+      const root = await mount();
+      await settle();
+      expect(session.online).toBe(true);
+      expect(mockBg.stop).not.toHaveBeenCalled();
+      act(() => root.unmount());
+    });
+
+    it("ignore la réponse si le coursier est passé hors ligne entre-temps", async () => {
+      storeShift("A", 3 * HOUR, 2 * MIN);
+      let answer!: (value: null) => void;
+      mockApi.getCourierShift.mockReturnValue(
+        new Promise<null>((resolve) => {
+          answer = resolve;
+        })
+      );
+      const root = await mount();
+      expect(session.online).toBe(true);
+      await act(async () => {
+        await session.goOffline();
+      });
+      expect(session.online).toBe(false);
+      expect(mockBg.stop).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        answer(null);
+      });
+      await settle();
+      // Une seule coupure : celle du coursier. La réponse tardive n'en ajoute pas.
+      expect(mockBg.stop).toHaveBeenCalledTimes(1);
+      expect(session.online).toBe(false);
+      act(() => root.unmount());
+    });
   });
 
   it("n'interroge pas les offres quand l'app n'est pas à l'écran", async () => {

@@ -357,6 +357,49 @@ export function closeCourierShift() {
   });
 }
 
+/**
+ * GET /courier/shift: what the server thinks of the courier's shift.
+ *  - a shift   → the server agrees the courier is online;
+ *  - `null`    → the server has no open shift (closed by the courier, or by
+ *                the server after the phone stopped sending positions);
+ *  - `undefined` → the answer is unknown: route missing on an older backend
+ *                (404/405) or a body that does not look like the contract.
+ * Network and auth errors are thrown: the caller keeps its local state.
+ */
+export async function getCourierShift(): Promise<CourierShift | null | undefined> {
+  let body: unknown;
+  try {
+    body = await authedRequest<unknown>("/courier/shift");
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.problem.status === 404 || err.problem.status === 405)
+    ) {
+      return undefined;
+    }
+    throw err;
+  }
+  const root =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const data =
+    root && root.data && typeof root.data === "object"
+      ? (root.data as Record<string, unknown>)
+      : root;
+  if (!data || !("shift" in data)) return undefined;
+  const shift = data.shift;
+  if (shift === null) return null;
+  if (!shift || typeof shift !== "object") return undefined;
+  const s = shift as Record<string, unknown>;
+  if (typeof s.started_at !== "string") return undefined;
+  return {
+    id: typeof s.id === "number" ? s.id : 0,
+    courier_id: typeof s.courier_id === "string" ? s.courier_id : "",
+    zone_id: typeof s.zone_id === "string" ? s.zone_id : "",
+    started_at: s.started_at,
+    ...(typeof s.ended_at === "string" ? { ended_at: s.ended_at } : {}),
+  };
+}
+
 export function getCourierCash() {
   return authedRequest<CourierCash>("/courier/cash");
 }

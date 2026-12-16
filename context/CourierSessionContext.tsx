@@ -55,6 +55,7 @@ import {
   pauseCourierRest,
   resumeCourierRest,
   getActiveCourierMission,
+  getCourierShift,
   getMissionNavigation,
   getMissionRoutePlan,
   listCourierOffers,
@@ -104,6 +105,7 @@ import {
   hasActiveMission,
   resolveCourierRoute,
 } from "@/lib/courier/resolveCourierRoute";
+import { shiftReconcileVerdict } from "@/lib/courier/shiftReconcile";
 import {
   clearShiftOpen,
   loadShiftForRestore,
@@ -317,6 +319,8 @@ export function CourierSessionProvider({
   const [deliveryProofFor, setDeliveryProofFor] = useState<string | null>(null);
 
   const onlineRef = useRef(online);
+  /** Start of the shift this phone shows, to spot a change while a request runs. */
+  const shiftStartedAtRef = useRef<number | null>(null);
   // Who the in-memory state belongs to. Async work started for one account
   // must not write into the session of the next one.
   const accountRef = useRef<string | null>(session?.accountId ?? null);
@@ -361,6 +365,9 @@ export function CourierSessionProvider({
   useEffect(() => {
     onlineRef.current = online;
   }, [online]);
+  useEffect(() => {
+    shiftStartedAtRef.current = shiftStartedAt;
+  }, [shiftStartedAt]);
   useEffect(() => {
     offerRef.current = incomingOffer;
   }, [incomingOffer]);
@@ -780,13 +787,51 @@ export function CourierSessionProvider({
     const resumeShift = (startedAt: number) => {
       if (accountRef.current !== restoringFor) return;
       setOnline(true);
+      shiftStartedAtRef.current = startedAt;
       setShiftStartedAt(startedAt);
       void startCourierBackgroundLocation().catch((err) => logDev("courier-session", err));
+    };
+    // The phone resumed from its own storage; the server may have closed the
+    // shift meanwhile (positions stopped). Ask it, and only go offline on a
+    // clear "no shift" answer with no mission running. A failed request, an
+    // older backend or a shift that changed meanwhile keep the local state.
+    const reconcileWithServer = async (startedAt: number) => {
+      let server: Awaited<ReturnType<typeof getCourierShift>>;
+      try {
+        server = await getCourierShift();
+      } catch (err) {
+        logDev("courier-session", err);
+        return;
+      }
+      const stillSame = () =>
+        accountRef.current === restoringFor &&
+        shiftStartedAtRef.current === startedAt;
+      if (!stillSame()) return;
+      let missionRunning = hasActiveMission(missionRef.current);
+      if (!missionRunning && server === null) {
+        const local = await loadActiveMission(restoringFor).catch(() => null);
+        missionRunning = !!local && !terminalMission(local.mission.status);
+      }
+      if (!stillSame()) return;
+      const verdict = shiftReconcileVerdict({
+        server,
+        missionRunning,
+        localTestMode: __DEV__ && isCourierApp,
+      });
+      if (verdict === "keep") return;
+      onlineRef.current = false;
+      shiftStartedAtRef.current = null;
+      setOnline(false);
+      setShiftStartedAt(null);
+      setIncomingOffer(null);
+      await stopCourierBackgroundLocation().catch((err) => logDev("courier-session", err));
+      await clearShiftOpen(restoringFor).catch((err) => logDev("courier-session", err));
     };
     void loadShiftForRestore(restoringFor).then(async (restore) => {
       if (restore.kind === "none") return;
       if (restore.kind === "resume") {
         resumeShift(restore.startedAt);
+        void reconcileWithServer(restore.startedAt);
         return;
       }
       // The app was silent for too long: the courier is offline, not online
