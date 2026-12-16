@@ -1,17 +1,30 @@
+import { isLocalTestMissionId } from "@/lib/dev/testMission";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CourierMap } from "@/components/CourierMap";
-import { ClipboardList, Send, Shield } from "@/components/icons";
-import { OverlayBack } from "@/components/ui/OverlayBack";
+import { GuidanceBanner } from "@/components/map/GuidanceBanner";
+import { NavigationErrorBanner } from "@/components/map/NavigationErrorBanner";
+import { ContactActions } from "@/components/chat/ContactActions";
+import { AddressCard } from "@/components/courier/AddressCard";
+import { MissionSheet, MissionStepper } from "@/components/courier/MissionSheet";
+import { MissionSosButton } from "@/components/courier/MissionSosButton";
+import { Bag, ClipboardList } from "@/components/icons";
+import { Text } from "@/components/ui/Text";
 import { SwipeToConfirm } from "@/components/ui/SwipeToConfirm";
 import { Button } from "@/components/ui/Button";
 import { getErrorMessage } from "@/context/AuthContext";
 import { useCourierPrefs } from "@/context/CourierPrefsContext";
 import { useCourierSession } from "@/context/CourierSessionContext";
 import { ApiError } from "@/lib/api/client";
+import { colors } from "@/lib/design/tokens";
+import { missionStatusLabel } from "@/lib/courier/missionLabel";
+import { formatDistance, formatDuration } from "@/lib/nav/format";
 import { useMissionBackGuard } from "@/lib/courier/useMissionBackGuard";
+import { useSpeedKmh } from "@/lib/map/useSpeed";
+import { useGuidance } from "@/lib/nav/useGuidance";
+import { formatDistanceM } from "@/lib/format";
 import { stopNavSpeech } from "@/lib/navSpeech";
 
 export default function CourierPickup() {
@@ -21,6 +34,8 @@ export default function CourierPickup() {
     mission,
     incomingOffer,
     navigation,
+    navigationError,
+    liveFix,
     routePlan,
     coords,
     actionBusy,
@@ -31,7 +46,22 @@ export default function CourierPickup() {
     triggerSos,
     openMaps,
   } = useCourierSession();
-  const { confirmLeaveMission } = useMissionBackGuard(!!mission);
+  useMissionBackGuard(!!mission);
+  const guidanceTarget = navigation?.target ?? "restaurant";
+  const guidance = useGuidance({
+    route: navigation?.route,
+    fix: liveFix,
+    legKey: `${mission?.id ?? ""}:${guidanceTarget}`,
+    requestReroute: async () =>
+      (await refreshNavigation(guidanceTarget === "client" ? "client" : "restaurant"))
+        ?.route ?? null,
+    speak: speakNav,
+  });
+  const speedKmh = useSpeedKmh(
+    liveFix && liveFix.ts != null
+      ? { lat: liveFix.lat, lng: liveFix.lng, ts: liveFix.ts, mps: liveFix.speed }
+      : null
+  );
   const [swipeKey, setSwipeKey] = useState(0);
   const [pickupCode, setPickupCode] = useState("");
   const [proofSent, setProofSent] = useState(false);
@@ -60,7 +90,7 @@ export default function CourierPickup() {
         if (err instanceof ApiError && err.problem.code === "mission_modified") {
           Alert.alert(
             "Course mise à jour",
-            "L’état a changé. Rouvre la course."
+            "L’état a changé. Rouvrez la course."
           );
         }
       });
@@ -90,7 +120,7 @@ export default function CourierPickup() {
   };
 
   const pickedUp = async () => {
-    const localTest = mission?.id.startsWith("TEST-");
+    const localTest = isLocalTestMissionId(mission?.id);
     try {
       if (arrived && !localTest && !proofSent) {
         const code = pickupCode.trim().toUpperCase();
@@ -98,7 +128,7 @@ export default function CourierPickup() {
           setSwipeKey((n) => n + 1);
           Alert.alert(
             "Code de retrait",
-            "Saisis le code à 4 caractères affiché par le restaurant."
+            "Saisissez le code à 4 caractères affiché par le restaurant."
           );
           return;
         }
@@ -131,7 +161,7 @@ export default function CourierPickup() {
       if (err instanceof ApiError && err.problem.code === "transition_forbidden") {
         Alert.alert(
           "Pas encore",
-          "Signale d’abord ton arrivée au restaurant."
+          "Signalez d’abord votre arrivée au restaurant."
         );
         return;
       }
@@ -139,7 +169,7 @@ export default function CourierPickup() {
         setProofSent(false);
         Alert.alert(
           "Code requis",
-          "Valide le code affiché par le restaurant avant de partir."
+          "Validez le code affiché par le restaurant avant de partir."
         );
         return;
       }
@@ -151,12 +181,12 @@ export default function CourierPickup() {
         setProofSent(false);
         Alert.alert(
           "Code refusé",
-          "Le code n’est pas accepté. Vérifie les 4 caractères affichés au restaurant."
+          "Le code n’est pas accepté. Vérifiez les 4 caractères affichés au restaurant."
         );
         return;
       }
       if (err instanceof ApiError && err.problem.code === "mission_modified") {
-        Alert.alert("Course mise à jour", "L’état a changé. Rouvre la course.");
+        Alert.alert("Course mise à jour", "L’état a changé. Rouvrez la course.");
         return;
       }
       const msg = getErrorMessage(err);
@@ -165,7 +195,7 @@ export default function CourierPickup() {
         /network|internet|timeout|Failed to fetch|Network request failed/i.test(
           msg
         )
-          ? "Pas de connexion. Réessaie dès que le réseau revient."
+          ? "Pas de connexion. Réessayez dès que le réseau revient."
           : msg
       );
     }
@@ -185,7 +215,7 @@ export default function CourierPickup() {
               await triggerSos("incident");
               Alert.alert(
                 "Alerte envoyée",
-                "Reste en sécurité. L’équipe opérationnelle est alertée."
+                "Restez en sécurité. L’équipe opérationnelle est alertée."
               );
             } catch (err) {
               Alert.alert("Erreur", getErrorMessage(err));
@@ -198,8 +228,18 @@ export default function CourierPickup() {
 
   if (!mission) return null;
 
+  const meta = guidance && !guidance.arrived
+    ? `${formatDistance(guidance.remainingMeters)} · ${formatDuration(guidance.etaSeconds)}`
+    : incomingOffer?.pickupDistanceM != null
+      ? formatDistanceM(incomingOffer.pickupDistanceM)
+      : "";
+  const isTest = isLocalTestMissionId(mission.id);
+
   return (
-    <View className="flex-1 bg-night-bg">
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      className="flex-1 bg-night-bg"
+    >
       <View className="flex-1">
         <CourierMap
           courier={coords}
@@ -210,100 +250,108 @@ export default function CourierPickup() {
               ? { lat: navigation.lat, lng: navigation.lng }
               : null
           }
+          routePath={navigation?.route?.path}
+          straightFallback={false}
+          navigationMode
           tone="dark"
           trailKey={mission.id}
           insets={{ top: insets.top + 70, bottom: 80 }}
         />
-        <OverlayBack tone="dark" onPress={confirmLeaveMission} />
-        <View
-          className="absolute right-5 flex-row items-center gap-2"
-          style={{ top: insets.top + 6 }}
-        >
-          <Pressable
-            onPress={sos}
-            className="h-10 w-10 items-center justify-center rounded-full bg-red-500/90 active:opacity-80"
-          >
-            <Shield size={18} color="#fff" />
-          </Pressable>
-          <Pressable
-            onPress={openMaps}
-            className="flex-row items-center gap-1.5 rounded-full bg-night-cardAlt/90 px-3.5 py-2 active:opacity-80"
-          >
-            <Send size={16} color="#F79256" />
-            <Text className="text-[16px] font-extrabold text-cloud">
-              Itinéraire
-            </Text>
-          </Pressable>
-        </View>
+        <MissionSosButton onPress={sos} top={insets.top + 4} />
+        {navigationError ? (
+          <NavigationErrorBanner
+            failure={navigationError}
+            top={insets.top + 58}
+            onRetry={() =>
+              void refreshNavigation(
+                routePlan?.next_stop?.kind === "dropoff" ? "client" : "restaurant"
+              )
+            }
+          />
+        ) : guidance ? (
+          <GuidanceBanner update={guidance} top={insets.top + 58} speedKmh={speedKmh} />
+        ) : null}
       </View>
 
-      <View className="-mt-[26px] rounded-t-[28px] bg-night-cardAlt px-[22px] pb-9 pt-5">
-        <View className="mb-3.5 self-start rounded-full bg-night-wellBrand px-[11px] py-[5px]">
-          <Text className="text-[14px] font-extrabold tracking-wide text-amber">
-            {arrived
-              ? "AU RESTAURANT · RÉCUPÉRATION"
-              : "ÉTAPE 1/2 · RÉCUPÉRATION"}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-[13px]">
-          <View className="h-[52px] w-[52px] items-center justify-center rounded-[14px] bg-brand">
-            <Text className="text-[19px] font-extrabold text-white">
-              {(restaurantName[0] || "R").toUpperCase()}
-            </Text>
-          </View>
-          <View className="flex-1">
-            <Text className="text-[18px] font-extrabold text-cloud">
-              {restaurantName}
-            </Text>
-            <Text className="text-[15px] font-semibold text-cloud-muted">
-              {address || "Adresse fournie à l’arrivée"}
-            </Text>
-          </View>
+      <MissionSheet>
+        <MissionStepper
+          step={1}
+          title="Récupération"
+          status={missionStatusLabel(mission.status)}
+        />
+        <AddressCard
+          icon={Bag}
+          kind="restaurant"
+          name={restaurantName}
+          address={address || "Adresse fournie à l’arrivée"}
+          meta={meta}
+          onOpenMaps={openMaps}
+        />
+
+        <View className="mb-3">
+          <ContactActions
+            orderId={navigation?.order_id ?? mission.order_ids?.[0]}
+            tone="dark"
+            peerLabel="le client"
+            onOpenChat={() => router.push("/(courier)/chat")}
+          />
         </View>
 
-        <View className="my-4 flex-row items-center gap-2.5 rounded-2xl bg-night-card px-[15px] py-3.5">
-          <ClipboardList size={20} color="#A99C89" />
-          <Text className="flex-1 text-[16px] font-semibold text-cloud-muted">
-            {routePlan?.next_stop?.kind === "pickup"
-              ? `Arrêt ${routePlan.next_stop.sequence} · récupération`
-              : "Présente-toi au restaurant, puis glisse une fois la commande en main."}
-          </Text>
-        </View>
+        {routePlan?.next_stop?.kind === "pickup" ? (
+          <View className="mb-3 flex-row items-center gap-2">
+            <ClipboardList size={16} color={colors.cloudFaint} />
+            <Text className="flex-1 text-caption font-semibold text-cloud-muted">
+              {`Arrêt ${routePlan.next_stop.sequence} · récupération`}
+            </Text>
+          </View>
+        ) : null}
 
         {!arrived ? (
-          <Button
-            label="Je suis arrivé au restaurant"
-            variant="nightOutline"
-            className="mb-3"
-            loading={actionBusy}
-            disabled={actionBusy}
-            onPress={() => void atRestaurant()}
-          />
-        ) : mission.id.startsWith("TEST-") ? null : (
-          <TextInput
-            value={pickupCode}
-            onChangeText={(value) =>
-              setPickupCode(value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4))
-            }
-            autoCapitalize="characters"
-            maxLength={4}
-            placeholder="Code restaurant"
-            placeholderTextColor="#7C7160"
-            className="mb-3 h-[54px] rounded-2xl border border-night-border bg-night-card text-center text-[22px] font-extrabold tracking-[8px] text-cloud"
-          />
+          <>
+            <Button
+              label="Je suis arrivé au restaurant"
+              variant="primary"
+              className="mb-3"
+              loading={actionBusy}
+              disabled={actionBusy}
+              onPress={() => void atRestaurant()}
+            />
+          </>
+        ) : isTest ? null : (
+          <View className="mb-3">
+            <Text className="mb-2 text-small font-semibold text-cloud-muted">
+              Code donné par le restaurant
+            </Text>
+            <TextInput
+              value={pickupCode}
+              onChangeText={(value) =>
+                setPickupCode(value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4))
+              }
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={4}
+              placeholder="----"
+              placeholderTextColor={colors.cloudFaint}
+              accessibilityLabel="Code de retrait à 4 caractères"
+              className="h-[56px] rounded-control border border-night-border bg-night-bg text-center text-heading font-extrabold tracking-[8px] text-cloud"
+            />
+          </View>
         )}
 
         <SwipeToConfirm
-          label="Glisser — Commande récupérée"
-          trackColor="#EE5A24"
-          trackBorderColor="#EE5A24"
+          label="Glissez : commande récupérée"
+          disabledLabel={
+            arrived ? "Un instant…" : "Signalez d’abord votre arrivée"
+          }
+          trackColor={colors.brand}
+          trackBorderColor={colors.brand}
           thumbColor="rgba(255,255,255,0.22)"
-          textColor="#fff"
-          disabled={actionBusy}
+          textColor={colors.white}
+          disabled={actionBusy || !arrived}
           resetKey={swipeKey}
           onConfirm={pickedUp}
         />
-      </View>
-    </View>
+      </MissionSheet>
+    </KeyboardAvoidingView>
   );
 }

@@ -1,4 +1,10 @@
-import { authedRequest, authedUpload } from "@/lib/api/client";
+import { ApiError, authedRequest, authedUpload } from "@/lib/api/client";
+import {
+  parseNavigationResponse,
+  type NavHandover,
+  type NavPayment,
+} from "@/lib/nav/parse";
+import type { NavRoute } from "@/lib/nav/types";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
 
 export type MediaUpload = {
@@ -112,6 +118,15 @@ export type NavigationPoint = {
   lat: number;
   lng: number;
   address?: string;
+  /** Consignes du client (portail, étage, repère), seulement vers le client. */
+  notes?: string;
+  /** Montant à encaisser, seulement pour une commande payée en espèces. */
+  payment?: NavPayment;
+  /** État du code de remise : prêt, validé, bloqué, essais restants. */
+  handover?: NavHandover;
+  /** Present when the backend returns a real route (geometry + steps). */
+  route?: NavRoute;
+  origin?: { lat: number; lng: number };
 };
 
 export type RouteStopKind = "pickup" | "dropoff";
@@ -342,6 +357,49 @@ export function closeCourierShift() {
   });
 }
 
+/**
+ * GET /courier/shift: what the server thinks of the courier's shift.
+ *  - a shift   → the server agrees the courier is online;
+ *  - `null`    → the server has no open shift (closed by the courier, or by
+ *                the server after the phone stopped sending positions);
+ *  - `undefined` → the answer is unknown: route missing on an older backend
+ *                (404/405) or a body that does not look like the contract.
+ * Network and auth errors are thrown: the caller keeps its local state.
+ */
+export async function getCourierShift(): Promise<CourierShift | null | undefined> {
+  let body: unknown;
+  try {
+    body = await authedRequest<unknown>("/courier/shift");
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.problem.status === 404 || err.problem.status === 405)
+    ) {
+      return undefined;
+    }
+    throw err;
+  }
+  const root =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const data =
+    root && root.data && typeof root.data === "object"
+      ? (root.data as Record<string, unknown>)
+      : root;
+  if (!data || !("shift" in data)) return undefined;
+  const shift = data.shift;
+  if (shift === null) return null;
+  if (!shift || typeof shift !== "object") return undefined;
+  const s = shift as Record<string, unknown>;
+  if (typeof s.started_at !== "string") return undefined;
+  return {
+    id: typeof s.id === "number" ? s.id : 0,
+    courier_id: typeof s.courier_id === "string" ? s.courier_id : "",
+    zone_id: typeof s.zone_id === "string" ? s.zone_id : "",
+    started_at: s.started_at,
+    ...(typeof s.ended_at === "string" ? { ended_at: s.ended_at } : {}),
+  };
+}
+
 export function getCourierCash() {
   return authedRequest<CourierCash>("/courier/cash");
 }
@@ -436,18 +494,23 @@ export function liftCourierRest() {
   }).then(normalizeCourierRest);
 }
 
-export function declareCashRemittance(amount: number, currency = "XAF") {
+export function declareCashRemittance(
+  amount: number,
+  currency = "XAF",
+  idempotencyKey: string = newIdempotencyKey()
+) {
   return authedRequest<CashRemittance>("/cash/remittances", {
     method: "POST",
     body: { amount, currency },
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
   });
 }
 
 export function respondToOffer(
   offerId: string,
   accept: boolean,
-  reason?: string
+  reason?: string,
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   const body: { action: "accept" | "refuse"; reason?: string } = {
     action: accept ? "accept" : "refuse",
@@ -458,7 +521,7 @@ export function respondToOffer(
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -498,14 +561,17 @@ export function updateMissionStatus(
     reason?: string;
     lat?: number;
     lng?: number;
-  }
+    /** Espèces remises par le client, à la clôture d'une commande payée en espèces. */
+    cash_received?: number;
+  },
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<Mission>(
     `/missions/${encodeURIComponent(missionId)}/status`,
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -520,14 +586,51 @@ export function completeRouteStop(missionId: string, stopId: string | number) {
   );
 }
 
+/**
+ * GET /courier/missions/active: the courier's current mission according to
+ * the server, used when the phone lost its local copy (reinstall).
+ * Returns null when the server says there is none, and undefined when the
+ * backend does not know the route yet (404/405 from an older deployment).
+ */
+export async function getActiveCourierMission(
+  signal?: AbortSignal
+): Promise<Mission | null | undefined> {
+  let raw: unknown;
+  try {
+    raw = await authedRequest<unknown>("/courier/missions/active", { signal });
+  } catch (err) {
+    if (err instanceof ApiError && (err.problem.status === 404 || err.problem.status === 405)) {
+      return undefined;
+    }
+    throw err;
+  }
+  const root = asRecord(raw);
+  // Plain `{ mission }`, or the `{ success, data: { mission } }` envelope.
+  const body = asRecord(root?.data) ?? root;
+  if (!body || body.mission == null) return null;
+  const mission = missionFromUnknown(body.mission);
+  return mission && !terminalMission(mission.status) ? mission : null;
+}
+
 export function getMissionNavigation(
   missionId: string,
   to?: "restaurant" | "client"
 ) {
   const qs = to ? `?to=${to}` : "";
-  return authedRequest<NavigationPoint>(
+  return authedRequest<unknown>(
     `/missions/${encodeURIComponent(missionId)}/navigation${qs}`
-  );
+  ).then((raw) => {
+    const parsed = parseNavigationResponse(raw);
+    if (!parsed) {
+      throw new ApiError({
+        status: 422,
+        code: "navigation_invalid",
+        userMessage: "Itinéraire indisponible pour le moment.",
+        raw: {},
+      });
+    }
+    return { ...parsed, mission_id: parsed.mission_id || missionId } as NavigationPoint;
+  });
 }
 
 export function getMissionRoutePlan(missionId: string) {
@@ -539,14 +642,15 @@ export function getMissionRoutePlan(missionId: string) {
 
 export function submitPickupProof(
   orderId: string,
-  body: { mission_id: string; code: string }
+  body: { mission_id: string; code: string },
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<{ order_id?: string; verified?: boolean }>(
     `/orders/${encodeURIComponent(orderId)}/pickup-proof`,
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -563,21 +667,23 @@ export function submitDeliveryProof(
     captured_at?: string;
     device_fingerprint?: string;
     device_signature?: string;
-  }
+  },
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<DeliveryProof>(
     `/orders/${encodeURIComponent(orderId)}/delivery-proof`,
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
 
 export function uploadDeliveryProofPhoto(
   orderId: string,
-  input: { fileUri: string; mimeType: string; fileName?: string }
+  input: { fileUri: string; mimeType: string; fileName?: string },
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedUpload<MediaUpload>(
     `/orders/${encodeURIComponent(orderId)}/delivery-proof/photo`,
@@ -585,7 +691,7 @@ export function uploadDeliveryProofPhoto(
       fileUri: input.fileUri,
       mimeType: input.mimeType,
       fileName: input.fileName,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -593,14 +699,15 @@ export function uploadDeliveryProofPhoto(
 export function reportClientAbsent(
   orderId: string,
   action: "start" | "fail",
-  note?: string
+  note?: string,
+  idempotencyKey: string = newIdempotencyKey()
 ) {
   return authedRequest<unknown>(
     `/orders/${encodeURIComponent(orderId)}/exceptions/client_absent`,
     {
       method: "POST",
       body: note ? { action, note } : { action },
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }

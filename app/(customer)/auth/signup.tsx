@@ -90,7 +90,7 @@ export default function Signup() {
       }
     }
     if (method === "phone" && !phone.trim()) {
-      setError("Indique ton numéro de téléphone.");
+      setError("Indiquez votre numéro de téléphone.");
       return;
     }
     if (password.length < 12 || password.length > 128) {
@@ -127,7 +127,7 @@ export default function Signup() {
         }
         if (err.problem.code === "account_exists") {
           setError(
-            "Ce numéro ou e-mail a déjà un compte. Un identifiant ne peut pas servir à un second rôle : connecte-toi, ou crée un compte avec un autre numéro."
+            "Ce numéro ou e-mail a déjà un compte. Un identifiant ne peut pas servir à un second rôle : connectez-vous ou créez un compte avec un autre numéro."
           );
         }
       }
@@ -322,7 +322,7 @@ export default function Signup() {
                   <TextField
                     label="Nom complet"
                     icon={<User size={20} color="#EE5A24" strokeWidth={2} />}
-                    placeholder="Ton nom"
+                    placeholder="Votre nom"
                     value={name}
                     onChangeText={(v) => {
                       setName(v);
@@ -334,7 +334,7 @@ export default function Signup() {
                     <TextField
                       label="E-mail"
                       icon={<Mail size={20} />}
-                      placeholder="toi@exemple.com"
+                      placeholder="vous@exemple.com"
                       value={email}
                       onChangeText={(v) => {
                         setEmail(v);

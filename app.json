@@ -16,8 +16,8 @@
       "infoPlist": {
         "NSSupportsLiveActivities": true,
         "NSSupportsLiveActivitiesFrequentUpdates": true,
-        "NSLocationWhenInUseUsageDescription": "Quick Serve utilise ta position pour trouver les restaurants près de toi.",
-        "NSMotionUsageDescription": "Quick Serve utilise les capteurs de mouvement pour améliorer la précision de ta position pendant la livraison."
+        "NSLocationWhenInUseUsageDescription": "Quick Serve utilise votre position pour trouver les restaurants près de vous.",
+        "NSMotionUsageDescription": "Quick Serve utilise les capteurs de mouvement pour améliorer la précision de votre position pendant la livraison."
       }
     },
     "android": {
@@ -62,7 +62,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Quick Serve a besoin d’accéder à tes photos pour ta photo de profil.",
+          "photosPermission": "Quick Serve a besoin d’accéder à vos photos pour votre photo de profil.",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -70,10 +70,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Quick Serve utilise ta position pour trouver les restaurants près de toi.",
+          "locationWhenInUsePermission": "Quick Serve utilise votre position pour trouver les restaurants près de vous.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
-          "motionUsagePermission": "Quick Serve utilise les capteurs de mouvement pour améliorer la précision de ta position pendant la livraison."
+          "motionUsagePermission": "Quick Serve utilise les capteurs de mouvement pour améliorer la précision de votre position pendant la livraison."
         }
       ],
       "expo-notifications",

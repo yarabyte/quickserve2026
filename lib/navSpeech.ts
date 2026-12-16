@@ -1,5 +1,6 @@
 import * as Speech from "expo-speech";
 import type { Voice } from "expo-speech";
+import { stopGuidance } from "@/lib/voice/navVoice";
 
 export type NavSpeechOptions = {
   language?: string;
@@ -70,5 +71,6 @@ export function speakNavCue(text: string, options: NavSpeechOptions = {}) {
 }
 
 export function stopNavSpeech() {
+  stopGuidance();
   Speech.stop();
 }

@@ -1,5 +1,6 @@
 import { authedRequest } from "@/lib/api/client";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
+import { createIntentStore, runIntent } from "@/lib/api/intent";
 
 export type OrderStatus =
   | "DRAFT"
@@ -19,7 +20,11 @@ export type OrderStatus =
 
 export type PaymentMethodKind = "cash" | "wallet" | "mobile_money" | "card";
 export type DeliveryMode = "standard" | "quick_delivery";
-export type MobileMoneyProvider = "mtn_momo" | "orange_money";
+/**
+ * `fapshi` : un seul fournisseur pour MTN et Orange (l'opérateur est déduit du numéro).
+ * Il n'est proposé que si le serveur le liste dans `payment_providers` (GET /config).
+ */
+export type MobileMoneyProvider = "mtn_momo" | "orange_money" | "fapshi";
 
 export type QuoteItem = {
   item_id: string;
@@ -178,6 +183,12 @@ export type DeliveryCode = {
   order_id: string;
   code: string;
   expires_at: string;
+  /** Contenu du QR code (`QS1.<commande>.<code>`). Absent sur un ancien serveur. */
+  qr_payload?: string;
+  /** 5 essais ratés : le code ne vaut plus tant qu'il n'est pas régénéré. */
+  locked?: boolean;
+  attempts_left?: number;
+  refreshes_left?: number;
 };
 
 export type CancellationPreview = {
@@ -232,28 +243,40 @@ export function quoteOrder(
   });
 }
 
-export function createOrder(body: {
-  quote_token: string;
-  payment_method: PaymentMethodKind;
-  dropoff_lat: number;
-  dropoff_lng: number;
-  dropoff_address: string;
-  dropoff_notes?: string;
-}) {
+/**
+ * `idempotencyKey`: one key per user action. Pass the SAME key when retrying
+ * the same action (double tap, network retry) so the server never creates a
+ * second order / payment. Omit only for a brand-new action.
+ */
+export function createOrder(
+  body: {
+    quote_token: string;
+    payment_method: PaymentMethodKind;
+    dropoff_lat: number;
+    dropoff_lng: number;
+    dropoff_address: string;
+    dropoff_notes?: string;
+  },
+  idempotencyKey: string = newIdempotencyKey()
+) {
   return authedRequest<Order>("/orders", {
     method: "POST",
     body,
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
   });
 }
 
-export function payOrder(orderId: string, body: PayRequest) {
+export function payOrder(
+  orderId: string,
+  body: PayRequest,
+  idempotencyKey: string = newIdempotencyKey()
+) {
   return authedRequest<PayResponse>(
     `/orders/${encodeURIComponent(orderId)}/pay`,
     {
       method: "POST",
       body,
-      idempotencyKey: newIdempotencyKey(),
+      idempotencyKey,
     }
   );
 }
@@ -299,6 +322,21 @@ export function getDeliveryCode(orderId: string, signal?: AbortSignal) {
   );
 }
 
+/**
+ * Remplace le code de remise (perdu, expiré, bloqué). L'ancien cesse de valoir.
+ * La clé suit le code qu'on remplace (`previousExpiry`) : deux appuis sur le
+ * même code ne consomment qu'une régénération, le code suivant a sa clé.
+ */
+export function refreshDeliveryCode(orderId: string, previousExpiry = "expired") {
+  return authedRequest<DeliveryCode>(
+    `/orders/${encodeURIComponent(orderId)}/delivery-code/refresh`,
+    {
+      method: "POST",
+      idempotencyKey: `delivery-code-refresh:${orderId}:${previousExpiry}`,
+    }
+  );
+}
+
 export function getCancellation(orderId: string, signal?: AbortSignal) {
   return authedRequest<CancellationPreview>(
     `/orders/${encodeURIComponent(orderId)}/cancellation`,
@@ -306,14 +344,24 @@ export function getCancellation(orderId: string, signal?: AbortSignal) {
   );
 }
 
+/**
+ * One stable key per order while an annulation's outcome is unknown (timeout,
+ * network, 5xx): a retry replays the same request. A fresh key would hit an
+ * order that is already cancelled and come back as "annulation impossible".
+ */
+const cancelIntents = createIntentStore();
+
 export function cancelOrder(orderId: string, reason: string) {
-  return authedRequest<Order>(
-    `/orders/${encodeURIComponent(orderId)}/cancel`,
-    {
-      method: "POST",
-      body: { reason },
-      idempotencyKey: newIdempotencyKey(),
-    }
+  return runIntent(
+    cancelIntents,
+    `cancel:${orderId}`,
+    { reason },
+    ({ key, body }) =>
+      authedRequest<Order>(`/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: "POST",
+        body,
+        idempotencyKey: key,
+      })
   );
 }
 
@@ -329,6 +377,14 @@ export type OrderEta = {
   range?: { min_sec?: number; max_sec?: number };
   attribution?: string;
   message?: string;
+  /**
+   * Tracé restant du livreur jusqu'au client, `[lng, lat]`, calculé par le
+   * serveur. Absent quand le routage est indisponible : l'app ne dessine alors
+   * aucun faux tracé.
+   */
+  route?: { distance_meters?: number; coordinates?: number[][] } | null;
+  /** Dernière position connue du livreur, utile avant le premier point du flux. */
+  courier?: { lat?: number; lng?: number; at?: string } | null;
 };
 
 export type ItemAdjustment = {

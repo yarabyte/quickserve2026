@@ -52,17 +52,20 @@ export type WalletTopup = {
   settled_at?: string;
 };
 
-export function createWalletTopup(body: {
-  amount: number;
-  method: "mobile_money" | "card";
-  provider?: "mtn_momo" | "orange_money" | "card";
-  payer_ref?: string;
-  return_url?: string;
-}) {
+export function createWalletTopup(
+  body: {
+    amount: number;
+    method: "mobile_money" | "card";
+    provider?: "mtn_momo" | "orange_money" | "fapshi" | "card";
+    payer_ref?: string;
+    return_url?: string;
+  },
+  idempotencyKey: string = newIdempotencyKey()
+) {
   return authedRequest<WalletTopup>("/wallet/topups", {
     method: "POST",
     body,
-    idempotencyKey: newIdempotencyKey(),
+    idempotencyKey,
   });
 }
 
@@ -105,13 +108,13 @@ export function explainTopupError(err: unknown) {
     return [userMessage, ...rules].join(" ");
   }
   if (code === "wallet_frozen") {
-    return "Ce portefeuille est gelé. Contacte le support.";
+    return "Ce portefeuille est gelé. Contactez le support.";
   }
   if (code === "provider_required") {
-    return "Choisis MTN Mobile Money ou Orange Money.";
+    return "Choisissez MTN Mobile Money ou Orange Money.";
   }
   if (code === "payer_ref_invalid") {
-    return userMessage || "Indique un numéro Mobile Money camerounais.";
+    return userMessage || "Indiquez un numéro Mobile Money camerounais.";
   }
   if (code === "payment_provider_unavailable") {
     return "L’opérateur n’a pas répondu. Le suivi de la recharge continue.";

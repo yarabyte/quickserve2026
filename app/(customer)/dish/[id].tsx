@@ -1,3 +1,4 @@
+import { logDev } from "@/lib/logDev";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
@@ -8,7 +9,7 @@ import { OverlayBack } from "@/components/ui/OverlayBack";
 import { Button } from "@/components/ui/Button";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { SelectableRow } from "@/components/ui/SelectableRow";
-import { useCart } from "@/context/CartContext";
+import { confirmCartReplacement, useCart } from "@/context/CartContext";
 import type { Dish } from "@/data/mock";
 import { trackDiscovery } from "@/lib/api/discovery";
 import { getRestaurantMenu, likeMenuItem } from "@/lib/api/restaurants";
@@ -41,7 +42,7 @@ export default function DishScreen() {
         const ids = raw ? (JSON.parse(raw) as unknown) : [];
         if (Array.isArray(ids) && ids.includes(dishId)) setLiked(true);
       })
-      .catch(() => {});
+      .catch((err) => logDev("dish", err));
   }, [dishId]);
 
   useEffect(() => {
@@ -113,11 +114,19 @@ export default function DishScreen() {
   const restaurantClosed =
     getRestaurantMeta(dish.restaurantId)?.openNow === false;
 
-  const handleAdd = () => {
-    if (restaurantClosed) return;
+  const commitAdd = () => {
     cart.addItem(dish, quantity, note);
     trackDiscovery({ restaurantId: dish.restaurantId, kind: "add_to_cart" });
     router.back();
+  };
+
+  const handleAdd = async () => {
+    if (restaurantClosed) return;
+    if (cart.wouldReplaceCart(dish.restaurantId)) {
+      const ok = await confirmCartReplacement(cart.restaurantName);
+      if (!ok) return;
+    }
+    commitAdd();
   };
 
   return (
@@ -201,7 +210,7 @@ export default function DishScreen() {
                   else set.delete(dishId);
                   return kvSet("qs_menu_likes", JSON.stringify([...set]));
                 })
-                .catch(() => {});
+                .catch((err) => logDev("dish", err));
               void likeMenuItem(restoId, dishId, next).catch(() => {
                 setLiked(!next);
                 Alert.alert("J’aime", "Impossible d’enregistrer ce j’aime.");

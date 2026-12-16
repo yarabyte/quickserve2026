@@ -81,6 +81,10 @@ export function AuthSessionGate({ children }: { children: React.ReactNode }) {
   if (bootstrapping) {
     return (
       <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel="Chargement"
+        accessibilityState={{ busy: true }}
         className={`flex-1 items-center justify-center ${
           isCourierApp ? "bg-night-bg" : "bg-cream-bg"
         }`}
@@ -107,6 +111,10 @@ export function RequireRole({
   if (bootstrapping) {
     return (
       <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel="Chargement"
+        accessibilityState={{ busy: true }}
         className={`flex-1 items-center justify-center ${
           isCourierApp ? "bg-night-bg" : "bg-cream-bg"
         }`}

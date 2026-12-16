@@ -1,12 +1,12 @@
-import { Stack } from "expo-router";
+import { Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
+import { RequireRole } from "@/components/AuthSessionGate";
 import { OrderDynamicIsland } from "@/components/OrderDynamicIsland";
 
-export default function CustomerLayout() {
+function CustomerStack() {
   return (
-    <View style={{ flex: 1 }}>
-      <StatusBar style="dark" />
+    <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#F2EBE1" } }}>
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="auth/login" options={{ animation: "slide_from_right" }} />
@@ -21,6 +21,7 @@ export default function CustomerLayout() {
         <Stack.Screen name="order-confirmed" options={{ animation: "fade" }} />
         <Stack.Screen name="order/[id]" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="tracking" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="chat/[id]" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="edit-profile" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="addresses" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="payment-methods" options={{ animation: "slide_from_right" }} />
@@ -35,6 +36,30 @@ export default function CustomerLayout() {
         />
       </Stack>
       <OrderDynamicIsland />
+    </>
+  );
+}
+
+/**
+ * Onboarding and auth screens are public; every other customer screen
+ * (including home, search, restaurant and dish: AuthSessionGate has always
+ * required a session for them) needs a signed-in "client". Other roles are
+ * redirected to their own home instead of rendering customer screens.
+ */
+export default function CustomerLayout() {
+  const segments = useSegments() as string[];
+  const isPublic = segments.includes("onboarding") || segments.includes("auth");
+
+  return (
+    <View style={{ flex: 1 }}>
+      <StatusBar style="dark" />
+      {isPublic ? (
+        <CustomerStack />
+      ) : (
+        <RequireRole role="client">
+          <CustomerStack />
+        </RequireRole>
+      )}
     </View>
   );
 }

@@ -1,13 +1,23 @@
 import { Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { RequireRole } from "@/components/AuthSessionGate";
+import { useCourierSession } from "@/context/CourierSessionContext";
+import { useMissionLock } from "@/lib/courier/missionLock";
+import { colors } from "@/lib/design/tokens";
+
+/** Keeps the courier on the mission screen while a mission is active. */
+function MissionLock() {
+  const { mission } = useCourierSession();
+  useMissionLock(mission);
+  return null;
+}
 
 function CourierStack() {
   return (
     <Stack
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: "#17120E" },
+        contentStyle: { backgroundColor: colors.nightBg },
       }}
     >
       <Stack.Screen name="onboarding" />
@@ -26,6 +36,7 @@ function CourierStack() {
         name="offer"
         options={{ presentation: "transparentModal", animation: "fade" }}
       />
+      <Stack.Screen name="chat" options={{ animation: "slide_from_right" }} />
       <Stack.Screen
         name="pickup"
         options={{ animation: "slide_from_right", gestureEnabled: false }}
@@ -50,6 +61,7 @@ export default function CourierLayout() {
         <CourierStack />
       ) : (
         <RequireRole role="courier">
+          <MissionLock />
           <CourierStack />
         </RequireRole>
       )}

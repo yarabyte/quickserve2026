@@ -1,5 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { colors } from "@/lib/design/tokens";
 
 export function Chip({
   label,
@@ -7,12 +8,21 @@ export function Chip({
   onPress,
   tone = "default",
   icon,
+  accessibilityRole = "button",
+  accessibilityLabel,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
   tone?: "default" | "accent" | "night";
   icon?: React.ReactNode;
+  /**
+   * "button" (default) for filters/toggles, "radio" for single-choice groups,
+   * "checkbox" for multi-choice groups.
+   */
+  accessibilityRole?: "button" | "radio" | "checkbox";
+  /** Defaults to `label`. */
+  accessibilityLabel?: string;
 }) {
   const palette =
     tone === "night"
@@ -31,7 +41,7 @@ export function Chip({
     tone === "night"
       ? selected
         ? "#FFFFFF"
-        : "#A99C89"
+        : colors.cloudMuted
       : tone === "accent"
         ? selected
           ? "#C9410F"
@@ -44,6 +54,18 @@ export function Chip({
     <Pressable
       onPress={onPress}
       style={[styles.base, palette]}
+      // Visual height is ~40pt; extend to a >=44pt touch target.
+      hitSlop={{ top: 3, bottom: 3 }}
+      // A chip without onPress is display-only: keep it out of the "button" role.
+      accessibilityRole={onPress ? accessibilityRole : undefined}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={
+        accessibilityRole === "button"
+          ? { selected }
+          : accessibilityRole === "radio"
+            ? { selected, checked: selected }
+            : { checked: selected }
+      }
       className="active:opacity-80"
     >
       {icon ? <View style={styles.icon}>{icon}</View> : null}
@@ -93,7 +115,7 @@ const styles = StyleSheet.create({
     borderColor: "#EE5A24",
   },
   nightIdle: {
-    backgroundColor: "#241D16",
-    borderColor: "#34291F",
+    backgroundColor: colors.nightCard,
+    borderColor: colors.nightBorder,
   },
 });

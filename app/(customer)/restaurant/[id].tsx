@@ -17,7 +17,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Bike, ChevronLeft, Clock, Heart, Plus, Share } from "@/components/icons";
 import { StarBadge } from "@/components/ui/StarBadge";
 import { useBootstrap } from "@/context/BootstrapContext";
-import { useCart } from "@/context/CartContext";
+import {
+  confirmCartReplacement,
+  notifyDroppedLines,
+  useCart,
+} from "@/context/CartContext";
 import {
   MENU_CATEGORIES,
   type Dish,
@@ -105,7 +109,7 @@ export default function RestaurantScreen() {
 
   const shareTableCode = async () => {
     if (!restaurantId || cart.restaurantId !== restaurantId || cart.items.length === 0) {
-      setCodeNote("Ajoute d’abord des plats de ce restaurant.");
+      setCodeNote("Ajoutez d’abord des plats de ce restaurant.");
       return;
     }
     try {
@@ -132,7 +136,11 @@ export default function RestaurantScreen() {
         setCodeNote("Ce code a expiré.");
         return;
       }
-      cart.reorder({
+      if (cart.wouldReplaceCart(snap.restaurant_id)) {
+        const ok = await confirmCartReplacement(cart.restaurantName);
+        if (!ok) return;
+      }
+      const { added, dropped } = cart.reorder({
         restaurantId: snap.restaurant_id,
         restaurantName: restaurant?.name || "Restaurant",
         items: snap.items.map((line) => ({
@@ -144,6 +152,11 @@ export default function RestaurantScreen() {
           quantity: line.quantity,
         })),
       });
+      notifyDroppedLines(dropped);
+      if (added === 0) {
+        setCodeNote("Aucun article de ce code n’a pu être ajouté.");
+        return;
+      }
       router.push("/(customer)/(tabs)/cart");
     } catch {
       setCodeNote("Code table introuvable.");

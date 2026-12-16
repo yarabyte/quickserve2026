@@ -100,7 +100,7 @@ export default function Profile() {
               {profile.name || "Mon profil"}
             </Text>
             <Text className="mt-0.5 text-[15px] font-medium text-ink-muted">
-              {profile.email || profile.phone || "Complète ton profil"}
+              {profile.email || profile.phone || "Complétez votre profil"}
             </Text>
             <View className="mt-2 self-start rounded-full bg-brand-tint px-2.5 py-1">
               <Text className="text-[13px] font-bold text-brand-dark">
@@ -137,7 +137,7 @@ export default function Profile() {
             Historique des commandes
           </Text>
           <Text className="mt-1 text-[15px] font-medium text-ink-muted">
-            Seules tes vraies commandes apparaissent ici.
+            Seules vos vraies commandes apparaissent ici.
           </Text>
         </Pressable>
 

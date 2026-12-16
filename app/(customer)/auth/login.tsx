@@ -45,7 +45,7 @@ export default function Login() {
   const submit = async () => {
     if (lockedSec > 0) return;
     if (!identifier.trim() || !password.trim()) {
-      setError("Renseigne ton e-mail ou téléphone et ton mot de passe.");
+      setError("Renseignez votre e-mail ou téléphone et votre mot de passe.");
       return;
     }
     setError("");
@@ -62,7 +62,7 @@ export default function Login() {
         if (err.problem.code === "account_suspended") {
           setError(
             err.problem.userMessage ||
-              "Compte suspendu. Contacte le support Quick Serve."
+              "Compte suspendu. Contactez le support Quick Serve."
           );
         }
       }
@@ -120,7 +120,7 @@ export default function Login() {
               Bon retour !
             </Text>
             <Text className="mb-5 px-2 text-[16px] leading-[1.4] text-white/75">
-              Connecte-toi avec ton e-mail ou ton téléphone.
+              Connectez-vous avec votre e-mail ou votre téléphone.
             </Text>
 
             <View className="rounded-[22px] bg-cream-card px-5 pb-6 pt-5">
@@ -139,7 +139,7 @@ export default function Login() {
                         <Phone size={20} color="#EE5A24" />
                       )
                     }
-                    placeholder="toi@exemple.com ou +237…"
+                    placeholder="vous@exemple.com ou +237…"
                     value={identifier}
                     onChangeText={(v) => {
                       setIdentifier(v);

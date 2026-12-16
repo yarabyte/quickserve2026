@@ -1,3 +1,4 @@
+import { logDev } from "@/lib/logDev";
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "@/components/ui/Button";
@@ -51,7 +52,7 @@ export function RestaurantDeliverySettings({
   };
 
   useEffect(() => {
-    void reload().catch(() => {});
+    void reload().catch((err) => logDev("restaurant-delivery-settings", err));
   }, [restaurantId]);
 
   const saveFleet = async (next: FleetPolicy) => {
@@ -63,7 +64,7 @@ export function RestaurantDeliverySettings({
       setNotice("Politique de flotte enregistrée. Elle vaut pour les prochaines commandes.");
     } catch (err) {
       setNotice(getErrorMessage(err));
-      void reload().catch(() => {});
+      void reload().catch((err) => logDev("restaurant-delivery-settings", err));
     } finally {
       setBusy(false);
     }
@@ -82,7 +83,7 @@ export function RestaurantDeliverySettings({
       );
     } catch (err) {
       setNotice(getErrorMessage(err));
-      void reload().catch(() => {});
+      void reload().catch((err) => logDev("restaurant-delivery-settings", err));
     } finally {
       setBusy(false);
     }
@@ -97,7 +98,7 @@ export function RestaurantDeliverySettings({
       await linkRestaurantCourier(restaurantId, id);
       setCourierId("");
       await reload();
-      setNotice("Livreur rattaché à ta flotte.");
+      setNotice("Livreur rattaché à votre flotte.");
     } catch (err) {
       setNotice(getErrorMessage(err));
     } finally {
@@ -128,7 +129,7 @@ export function RestaurantDeliverySettings({
           ? "pas encore noté"
           : perf.reputation?.qualityLevel || "réputation indisponible";
       setNotice(
-        `${name} · ${perf.successfulDeliveries ?? 0} livraisons pour toi · ${
+        `${name} · ${perf.successfulDeliveries ?? 0} livraisons pour vous · ${
           perf.totalDistanceKm ?? 0
         } km · ${level}`
       );

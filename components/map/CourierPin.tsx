@@ -13,6 +13,10 @@ export function CourierPin({
   return (
     <View
       pointerEvents="none"
+      // Purely decorative map marker (the courier's own position).
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
       style={{
         width: COURIER_PIN_SIZE,
         height: COURIER_PIN_SIZE,

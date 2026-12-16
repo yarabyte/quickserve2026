@@ -42,3 +42,9 @@ scripts/.test-order-inbox.json
 # generated native folders
 /ios
 /android
+
+# Secrets / exports that must never be committed
+*.zip
+AuthKey_*.p8
+*firebase-adminsdk*.json
+WhatsApp Chat*

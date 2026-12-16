@@ -2,13 +2,16 @@ import { Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronLeft } from "@/components/icons";
 import { badgeShadow } from "@/lib/shadows";
+import { colors } from "@/lib/design/tokens";
 
 export function OverlayBack({
   onPress,
   tone = "light",
+  accessibilityLabel = "Retour",
 }: {
   onPress: () => void;
   tone?: "light" | "dark";
+  accessibilityLabel?: string;
 }) {
   const insets = useSafeAreaInsets();
   const dark = tone === "dark";
@@ -17,6 +20,8 @@ export function OverlayBack({
     <Pressable
       onPress={onPress}
       hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       style={[
         badgeShadow,
         {
@@ -33,7 +38,7 @@ export function OverlayBack({
       ]}
       className="active:opacity-80"
     >
-      <ChevronLeft size={20} color={dark ? "#F5EFE6" : "#211C18"} strokeWidth={2.4} />
+      <ChevronLeft size={20} color={dark ? colors.cloud : colors.ink} strokeWidth={2.4} />
     </Pressable>
   );
 }

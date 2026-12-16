@@ -80,7 +80,7 @@ export default function EditProfile() {
     if (!permission.granted) {
       Alert.alert(
         "Permission requise",
-        "Autorise l’accès à tes photos pour changer ta photo de profil."
+        "Autorisez l’accès à vos photos pour changer votre photo de profil."
       );
       return;
     }
@@ -118,17 +118,17 @@ export default function EditProfile() {
           : "Document stocké."
       );
     } catch {
-      Alert.alert("Document", "Envoi impossible. Réessaie.");
+      Alert.alert("Document", "Envoi impossible. Réessayez.");
     }
   };
 
   const save = async () => {
     if (!name.trim() || !address.trim()) {
-      setError("Merci de renseigner au moins ton nom et ton adresse.");
+      setError("Merci de renseigner au moins votre nom et votre adresse.");
       return;
     }
     if (!email.trim() && !phone.trim()) {
-      setError("Ajoute un e-mail ou un numéro de téléphone.");
+      setError("Ajoutez un e-mail ou un numéro de téléphone.");
       return;
     }
     if (email.trim() && !email.includes("@")) {
@@ -174,7 +174,7 @@ export default function EditProfile() {
           ? err.problem.userMessage
           : err instanceof Error && err.message
             ? err.message
-            : "Impossible d’enregistrer le profil. Réessaie."
+            : "Impossible d’enregistrer le profil. Réessayez."
       );
     } finally {
       setSaving(false);
@@ -239,7 +239,7 @@ export default function EditProfile() {
               <TextField
                 label="Nom complet"
                 icon={<User size={20} color="#EE5A24" strokeWidth={2} />}
-                placeholder="Ton nom"
+                placeholder="Votre nom"
                 value={name}
                 onChangeText={(v) => {
                   setName(v);
@@ -250,7 +250,7 @@ export default function EditProfile() {
               <TextField
                 label="E-mail"
                 icon={<Mail size={20} />}
-                placeholder="toi@exemple.com"
+                placeholder="vous@exemple.com"
                 value={email}
                 onChangeText={(v) => {
                   setEmail(v);
@@ -313,7 +313,7 @@ export default function EditProfile() {
                     Mot de passe
                   </Text>
                   <Text className="mt-0.5 text-[14px] font-medium text-ink-muted">
-                    Modifier ton mot de passe
+                    Modifier votre mot de passe
                   </Text>
                 </View>
                 <Text className="text-[15px] font-bold text-brand">Modifier</Text>
@@ -358,7 +358,7 @@ export default function EditProfile() {
               Profil mis à jour
             </Text>
             <Text className="mt-2 text-center text-[16px] font-medium leading-5 text-ink-muted">
-              Tes informations ont bien été enregistrées.
+              Vos informations ont bien été enregistrées.
             </Text>
             <View className="mt-5 w-full">
               <Button label="Parfait" onPress={closeSuccess} variant="success" />

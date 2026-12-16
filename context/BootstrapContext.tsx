@@ -1,3 +1,4 @@
+import { logDev } from "@/lib/logDev";
 import React, {
   createContext,
   useCallback,
@@ -43,6 +44,7 @@ import {
 const FALLBACK_COORDS = COVERED_FALLBACK_COORDS;
 
 type Coords = { lat: number; lng: number };
+type CoordsSource = "gps" | "fallback";
 
 type BootstrapContextValue = {
   ready: boolean;
@@ -51,7 +53,13 @@ type BootstrapContextValue = {
   config: AppConfig | null;
   /** Feature flags from GET /config — sole source (§3.1). */
   flags: AppConfig["flags"] | null;
+  /**
+   * Device position, or the Yaoundé fallback when location is denied/failed.
+   * The fallback is for restaurant discovery only, never a delivery point.
+   */
   coords: Coords;
+  /** "gps" = real device position; "fallback" = hard-coded discovery point. */
+  coordsSource: CoordsSource;
   zone: ZoneResolve | null;
   /** Courier __DEV__: GPS hors zone → Madagascar (zone des restos test). */
   testDispatch: boolean;
@@ -150,16 +158,20 @@ async function listNearbyRestaurants(lat: number, lng: number) {
   }
 }
 
-async function getCoords(): Promise<Coords> {
+async function getCoords(): Promise<{ coords: Coords; source: CoordsSource }> {
+  const fallback = { coords: FALLBACK_COORDS, source: "fallback" as const };
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== "granted") return FALLBACK_COORDS;
+    if (status !== "granted") return fallback;
     const pos = await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.Balanced,
     });
-    return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    return {
+      coords: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+      source: "gps",
+    };
   } catch {
-    return FALLBACK_COORDS;
+    return fallback;
   }
 }
 
@@ -180,6 +192,7 @@ export function BootstrapProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [coords, setCoords] = useState<Coords>(FALLBACK_COORDS);
+  const [coordsSource, setCoordsSource] = useState<CoordsSource>("fallback");
   const [zone, setZone] = useState<ZoneResolve | null>(null);
   const [testDispatch, setTestDispatch] = useState(false);
   const [restaurants, setRestaurants] = useState<DiscoveryRestaurant[]>([]);
@@ -197,8 +210,10 @@ export function BootstrapProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       // Recommended order (§1): config → zone → (authed push + prefs) → discovery.
-      const nextCoords = await getCoords();
+      const located = await getCoords();
+      const nextCoords = located.coords;
       setCoords(nextCoords);
+      setCoordsSource(located.source);
 
       const cfg = await fetchConfig();
       setConfig(cfg);
@@ -259,7 +274,7 @@ export function BootstrapProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!session) return;
     return subscribeFcmTokenRefresh((token) => {
-      void registerPushTokenFromString(token).catch(() => {});
+      void registerPushTokenFromString(token).catch((err) => logDev("bootstrap", err));
     });
   }, [session?.accountId]);
 
@@ -312,6 +327,7 @@ export function BootstrapProvider({ children }: { children: React.ReactNode }) {
       config,
       flags: config?.flags ?? null,
       coords,
+      coordsSource,
       zone,
       testDispatch,
       restaurants,
@@ -329,6 +345,7 @@ export function BootstrapProvider({ children }: { children: React.ReactNode }) {
       error,
       config,
       coords,
+      coordsSource,
       zone,
       testDispatch,
       restaurants,

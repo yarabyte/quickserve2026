@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useEffect } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Bike, CheckCircle, Clock, MapPin } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
@@ -9,33 +9,105 @@ import {
   formatArrivalWindow,
   useOrderTracking,
 } from "@/context/OrderTrackingContext";
+import { useCart } from "@/context/CartContext";
+import { useProfile } from "@/context/ProfileContext";
 import { getOrder } from "@/lib/api/orders";
+import { settlePendingCart } from "@/lib/checkout/pendingCart";
+import { useRepayOrder } from "@/lib/checkout/useRepayOrder";
 import { formatPrice } from "@/lib/format";
-import { isTerminalStatus, orderStatusLabel } from "@/lib/orderStatus";
+import { isTerminalStatus, orderStatusLabel, orderTotalLabel } from "@/lib/orderStatus";
 import { softShadow } from "@/lib/shadows";
+
+const PENDING_TIMEOUT_MS = 2 * 60 * 1000;
+const POLL_MS = 3000;
 
 export default function OrderConfirmed() {
   const { lastOrder, startTracking, patchLastOrder } = useOrderTracking();
+  const cart = useCart();
+  const { clearPromo } = useProfile();
+  const repay = useRepayOrder(lastOrder?.orderId);
+  const [timedOut, setTimedOut] = useState(false);
+  const [checking, setChecking] = useState(false);
+
+  // Stable primitives: the tracker replaces `lastOrder` every few seconds.
+  const orderId = lastOrder?.orderId;
+  const status = lastOrder?.status;
+  const isPending = status === "PAYMENT_PENDING";
+
+  // Empty the cart once the order is paid (checkout kept it while pending).
+  useEffect(() => {
+    if (!orderId || !status) return;
+    if (
+      settlePendingCart(orderId, status, () => {
+        cart.clearCart();
+        clearPromo();
+      })
+    ) {
+      return;
+    }
+    // cart/clearPromo are stable enough; re-running only matters on status.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId, status]);
+
+  const checkOnce = useCallback(async () => {
+    if (!orderId) return;
+    try {
+      const order = await getOrder(orderId);
+      if (order.status !== statusRef.current) {
+        patchLastOrder({ status: order.status }, orderId);
+      }
+    } catch {
+      // The provider confirms the payment; keep the last known status.
+    }
+  }, [orderId, patchLastOrder]);
+  const statusRef = useRef(status);
+  statusRef.current = status;
 
   useEffect(() => {
-    if (!lastOrder || lastOrder.status !== "PAYMENT_PENDING") return;
+    if (!orderId || !isPending) {
+      setTimedOut(false);
+      return;
+    }
+    setTimedOut(false);
     let cancelled = false;
+    let inFlight = false;
+    const startedAt = Date.now();
     const tick = async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       try {
-        const order = await getOrder(lastOrder.orderId);
-        if (cancelled || order.status === lastOrder.status) return;
-        patchLastOrder({ status: order.status });
-      } catch {
-        // The provider confirms the payment; keep the last known status.
+        await checkOnce();
+      } finally {
+        inFlight = false;
       }
     };
     void tick();
-    const timer = setInterval(() => void tick(), 3000);
+    const timer = setInterval(() => {
+      if (Date.now() - startedAt >= PENDING_TIMEOUT_MS) {
+        clearInterval(timer);
+        if (!cancelled) setTimedOut(true);
+        return;
+      }
+      void tick();
+    }, POLL_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [lastOrder, patchLastOrder]);
+  }, [orderId, isPending, checkOnce]);
+
+  const onCheckAgain = async () => {
+    setChecking(true);
+    await checkOnce();
+    setChecking(false);
+    if (statusRef.current === "PAYMENT_PENDING") setTimedOut(true);
+  };
+
+  const onRepay = async () => {
+    const next = await repay.repay();
+    if (next && next !== statusRef.current) patchLastOrder({ status: next }, orderId);
+    if (next === "PAYMENT_PENDING") setTimedOut(false);
+  };
 
   if (!lastOrder) {
     return (
@@ -54,6 +126,7 @@ export default function OrderConfirmed() {
   const pending = lastOrder.status === "PAYMENT_PENDING";
   const failed =
     lastOrder.status === "CANCELLED" || lastOrder.status === "DRAFT";
+  const canRepay = pending || lastOrder.status === "DRAFT";
   const paid = !pending && !failed;
 
   const arrival = formatArrivalWindow(
@@ -104,13 +177,26 @@ export default function OrderConfirmed() {
           {pending ? (
             <Text className="mt-3 text-center text-[15px] font-medium text-ink-muted">
               {lastOrder.redirectUrl
-                ? "Termine le paiement dans la page ouverte. Cette page se met à jour toute seule."
-                : "Valide le paiement sur ton téléphone. Cette page se met à jour dès confirmation."}
+                ? "Terminez le paiement dans la page ouverte. Cette page se met à jour toute seule."
+                : "Validez le paiement sur votre téléphone. Cette page se met à jour dès confirmation."}
+            </Text>
+          ) : null}
+          {pending && timedOut ? (
+            <Text className="mt-3 text-center text-[15px] font-semibold text-ink">
+              Le paiement n’est toujours pas confirmé. Vérifiez à nouveau, payez de
+              nouveau ou contactez le support. Votre panier est conservé.
             </Text>
           ) : null}
           {failed ? (
             <Text className="mt-3 text-center text-[15px] font-medium text-ink-muted">
-              Réessaie avec un autre moyen de paiement, par exemple les espèces.
+              {lastOrder.status === "DRAFT"
+                ? "Réessayez avec le même moyen de paiement ou un autre, par exemple les espèces. Votre panier est conservé."
+                : "Cette commande est annulée. Votre panier est conservé : vous pouvez recommencer avec un autre moyen de paiement."}
+            </Text>
+          ) : null}
+          {repay.error ? (
+            <Text className="mt-3 text-center text-[15px] font-semibold text-red-500">
+              {repay.error}
             </Text>
           ) : null}
         </View>
@@ -246,7 +332,7 @@ export default function OrderConfirmed() {
           ) : null}
           <View className="mt-2 flex-row justify-between border-t border-cream-border pt-3">
             <Text className="text-[18px] font-extrabold text-ink">
-              {paid ? "Total payé" : "Total"}
+              {orderTotalLabel(lastOrder.paymentMethod, lastOrder.status)}
             </Text>
             <Text className="text-[18px] font-extrabold text-ink">
               {formatPrice(lastOrder.total)}
@@ -262,12 +348,54 @@ export default function OrderConfirmed() {
         {paid && !isTerminalStatus(lastOrder.status) ? (
           <Button label="Suivre ma commande" onPress={goTrack} />
         ) : null}
-        {failed ? (
+        {canRepay && (timedOut || failed) ? (
+          <View className="gap-2.5">
+            <Text className="text-[14px] font-semibold text-ink-muted">
+              Paiement : {repay.selectedPayment.label}
+            </Text>
+            {repay.selectedPayment.needsPayerRef ? (
+              <View className="h-12 flex-row items-center rounded-2xl border border-cream-border bg-white px-4">
+                <TextInput
+                  value={repay.payerRef}
+                  onChangeText={repay.setPayerRef}
+                  keyboardType="phone-pad"
+                  placeholder="670000000"
+                  placeholderTextColor="#A79C8D"
+                  className="flex-1 text-[16px] font-semibold text-ink"
+                />
+              </View>
+            ) : null}
+            <Button
+              label="Payer à nouveau"
+              loading={repay.busy}
+              onPress={() => void onRepay()}
+            />
+            <Button
+              label="Changer de moyen de paiement"
+              variant="outline"
+              onPress={() => router.push("/(customer)/payment-methods")}
+            />
+          </View>
+        ) : null}
+        {pending && timedOut ? (
+          <>
+            <Button
+              label="Vérifier à nouveau"
+              variant="outline"
+              loading={checking}
+              onPress={() => void onCheckAgain()}
+            />
+            <Button
+              label="Contacter le support"
+              variant="outline"
+              onPress={() => router.push("/(customer)/help")}
+            />
+          </>
+        ) : null}
+        {lastOrder.status === "CANCELLED" ? (
           <Button
-            label="Changer de paiement"
-            onPress={() =>
-              router.replace(`/(customer)/order/${lastOrder.orderId}`)
-            }
+            label="Revenir au panier"
+            onPress={() => router.replace("/(customer)/(tabs)/cart")}
           />
         ) : null}
         <Button

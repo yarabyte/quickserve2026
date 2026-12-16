@@ -20,6 +20,9 @@ export function EmptyState({
   return (
     <View className="flex-1 items-center justify-center px-10 py-16">
       <View
+        // Decorative illustration: the title and subtitle carry the meaning.
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
         className={`mb-5 h-[88px] w-[88px] items-center justify-center rounded-full ${
           night ? "bg-night-well" : "bg-brand-tint"
         }`}
@@ -33,6 +36,7 @@ export function EmptyState({
         </View>
       </View>
       <Text
+        accessibilityRole="header"
         className={`mb-2 text-center text-[20px] font-extrabold tracking-tight ${
           night ? "text-cloud" : "text-ink"
         }`}

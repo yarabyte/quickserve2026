@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
+import { logDev } from "@/lib/logDev";
 
 export type ProblemError = {
   status: number;
@@ -31,6 +32,8 @@ type RequestOptions = {
   headers?: Record<string, string>;
   /** Default 1 (`/v1/...`). Use 2 for `/v2/pings`. */
   apiVersion?: 1 | 2;
+  /** Whole-request budget, response body included. Default 20 s. */
+  timeoutMs?: number;
 };
 
 type UploadOptions = {
@@ -40,6 +43,8 @@ type UploadOptions = {
   idempotencyKey?: string | true;
   accessToken?: string | null;
   signal?: AbortSignal;
+  /** Whole-upload budget, response body included. Default 60 s. */
+  timeoutMs?: number;
 };
 
 type AuthHooks = {
@@ -67,7 +72,7 @@ export function apiBaseUrl(): string {
       status: 0,
       code: "config_missing",
       userMessage:
-        "URL API manquante. Définis EXPO_PUBLIC_API_BASE_URL dans ton fichier .env.",
+        "URL API manquante. Définissez EXPO_PUBLIC_API_BASE_URL dans votre fichier .env.",
       raw: {},
     });
   }
@@ -93,7 +98,7 @@ function parseProblem(
     return {
       status: 401,
       code: (typeof data?.code === "string" && data.code) || "unauthorized",
-      userMessage: apiMessage || "Session expirée. Reconnecte-toi.",
+      userMessage: apiMessage || "Session expirée. Reconnectez-vous.",
       traceId: typeof data?.trace_id === "string" ? data.trace_id : undefined,
       raw: data ?? {},
     };
@@ -104,7 +109,7 @@ function parseProblem(
   const userMessage =
     (typeof data?.user_message === "string" && data.user_message) ||
     (typeof data?.message === "string" && data.message) ||
-    "Une erreur est survenue. Réessaie plus tard.";
+    "Une erreur est survenue. Réessayez plus tard.";
 
   const lockedUntil =
     (typeof data?.locked_until === "string" && data.locked_until) ||
@@ -132,6 +137,72 @@ export function secondsUntil(
   return Math.max(0, Math.ceil((t - Date.now()) / 1000));
 }
 
+const DEFAULT_TIMEOUT_MS = 20_000;
+export const UPLOAD_TIMEOUT_MS = 60_000;
+const RETRY_DELAY_MS = 600;
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+
+type RawResponse = { response: Response; text: string };
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function isTransientFailure(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.problem.code === "network_error" || err.problem.code === "timeout")
+  );
+}
+
+/**
+ * One HTTP exchange bounded by `timeoutMs`, covering the body read as well:
+ * a connection that stalls mid-response must not leave a spinner forever.
+ * The caller's own signal still cancels it.
+ */
+async function sendOnce(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  callerSignal?: AbortSignal
+): Promise<RawResponse> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener("abort", onCallerAbort);
+  }
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    const text = response.status === 204 ? "" : await response.text();
+    return { response, text };
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError({
+        status: 0,
+        code: "timeout",
+        userMessage: "Le serveur met trop de temps à répondre. Réessayez.",
+        raw: { error: "timeout", timeout_ms: timeoutMs },
+      });
+    }
+    throw new ApiError({
+      status: 0,
+      code: "network_error",
+      userMessage:
+        Platform.OS === "web"
+          ? "L’API est bloquée par le navigateur (CORS). Relancez avec npm run web pour passer par le proxy local."
+          : "Connexion impossible. Vérifiez votre réseau et réessayez.",
+      raw: { error: String(err) },
+    });
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", onCallerAbort);
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
@@ -144,6 +215,7 @@ export async function apiRequest<T>(
     signal,
     apiVersion = 1,
     headers: extraHeaders,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
   } = options;
 
   const headers: Record<string, string> = {
@@ -165,32 +237,39 @@ export async function apiRequest<T>(
   }
 
   const url = `${versionedBase(apiVersion)}${path.startsWith("/") ? path : `/${path}`}`;
+  const init: RequestInit = {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  };
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    });
-  } catch (err) {
-    throw new ApiError({
-      status: 0,
-      code: "network_error",
-      userMessage:
-        Platform.OS === "web"
-          ? "L’API est bloquée par le navigateur (CORS). Relance avec npm run web pour passer par le proxy local."
-          : "Connexion impossible. Vérifie ton réseau et réessaie.",
-      raw: { error: String(err) },
-    });
+  // Only reads are replayed automatically. A write that may have reached the
+  // server is retried by the user with the same Idempotency-Key, never here.
+  const mayRetry = method === "GET";
+  let raw: RawResponse | undefined;
+  for (let attempt = 0; ; attempt++) {
+    const canRetry = mayRetry && attempt === 0 && !signal?.aborted;
+    try {
+      raw = await sendOnce(url, init, timeoutMs, signal);
+    } catch (err) {
+      if (canRetry && isTransientFailure(err)) {
+        await pause(RETRY_DELAY_MS);
+        continue;
+      }
+      throw err;
+    }
+    if (canRetry && TRANSIENT_STATUSES.has(raw.response.status)) {
+      await pause(RETRY_DELAY_MS);
+      continue;
+    }
+    break;
   }
 
+  const { response, text } = raw;
   if (response.status === 204) {
     return undefined as T;
   }
 
-  const text = await response.text();
   let data: Record<string, unknown> | null = null;
   if (text) {
     try {
@@ -203,10 +282,13 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const problem = parseProblem(response.status, data);
+    // The backend contract asks for X-Request-ID when reporting an anomaly.
+    if (!problem.traceId) {
+      const rid = response.headers.get("X-Request-ID");
+      if (rid) problem.traceId = rid;
+    }
     if (problem.traceId) {
-      console.warn(
-        `[api] ${method} ${path} → ${problem.code} trace=${problem.traceId}`
-      );
+      logDev("api", `${method} ${path} → ${problem.code} trace=${problem.traceId}`);
     }
     throw new ApiError(problem);
   }
@@ -221,7 +303,7 @@ async function withAuthRetry<T>(
     throw new ApiError({
       status: 0,
       code: "auth_not_configured",
-      userMessage: "Session non initialisée. Relance l’app.",
+      userMessage: "Session non initialisée. Relancez l’app.",
       raw: {},
     });
   }
@@ -260,6 +342,7 @@ export async function apiUpload<T>(
     idempotencyKey,
     accessToken,
     signal,
+    timeoutMs = UPLOAD_TIMEOUT_MS,
   } = options;
 
   const headers: Record<string, string> = {
@@ -305,28 +388,19 @@ export async function apiUpload<T>(
 
   const url = `${apiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      headers,
-      body: form,
-      signal,
-    });
-  } catch (err) {
-    throw new ApiError({
-      status: 0,
-      code: "network_error",
-      userMessage: "Connexion impossible. Vérifie ton réseau et réessaie.",
-      raw: { error: String(err) },
-    });
-  }
+  // Same bounded exchange as JSON requests: a stalled upload must end in a
+  // typed timeout instead of an eternal spinner.
+  const { response, text } = await sendOnce(
+    url,
+    { method: "POST", headers, body: form },
+    timeoutMs,
+    signal
+  );
 
   if (response.status === 204) {
     return undefined as T;
   }
 
-  const text = await response.text();
   let data: Record<string, unknown> | null = null;
   if (text) {
     try {

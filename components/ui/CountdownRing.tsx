@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/ui/Text";
+import { colors } from "@/lib/design/tokens";
 import Svg, { Circle } from "react-native-svg";
 
 const SIZE = 64;
@@ -36,14 +38,22 @@ export function CountdownRing({
   const progress = remaining / seconds;
   const dashoffset = CIRCUMFERENCE * (1 - progress);
 
+  // The visible "12s" is read as "12 s" by screen readers: expose a full sentence instead.
+  const a11yLabel = `${remaining} ${remaining > 1 ? "secondes restantes" : "seconde restante"}`;
+
   return (
-    <View style={{ width: SIZE, height: SIZE }}>
+    <View
+      style={{ width: SIZE, height: SIZE }}
+      accessible
+      accessibilityRole="timer"
+      accessibilityLabel={a11yLabel}
+    >
       <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
         <Circle
           cx={SIZE / 2}
           cy={SIZE / 2}
           r={RADIUS}
-          stroke="#34291F"
+          stroke={colors.nightBorder}
           strokeWidth={STROKE}
           fill="none"
         />
@@ -51,18 +61,17 @@ export function CountdownRing({
           cx={SIZE / 2}
           cy={SIZE / 2}
           r={RADIUS}
-          stroke="#EE5A24"
+          stroke={colors.brand}
           strokeWidth={STROKE}
           fill="none"
           strokeLinecap="round"
           strokeDasharray={CIRCUMFERENCE}
           strokeDashoffset={dashoffset}
-          rotation={-90}
-          origin={`${SIZE / 2}, ${SIZE / 2}`}
+          transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}
         />
       </Svg>
       <View className="absolute inset-0 items-center justify-center">
-        <Text className="text-[20px] font-extrabold text-cloud">{remaining}s</Text>
+        <Text className="text-titleLg font-extrabold text-cloud">{remaining}s</Text>
       </View>
     </View>
   );

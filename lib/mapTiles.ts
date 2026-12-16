@@ -20,6 +20,19 @@ export type CourierMapProps = {
   showCourier?: boolean;
   /** Extra camera padding for overlays drawn above or below the map. */
   insets?: { top?: number; bottom?: number };
+  /** Planned route from the backend, drawn as a solid line. */
+  routePath?: MapPoint[] | null;
+  /**
+   * Draw a dashed straight line to the destination when no route is given.
+   * Courier guidance turns this off: a straight line is not a route.
+   * Defaults to true for the customer tracking map, which has no route.
+   */
+  straightFallback?: boolean;
+  /**
+   * Turn-by-turn camera: tilted, heading-up, vehicle in the lower part of the
+   * screen. Off for the customer tracking map.
+   */
+  navigationMode?: boolean;
 };
 
 export type MapTiles = { template: string; attribution: string };

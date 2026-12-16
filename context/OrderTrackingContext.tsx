@@ -1,3 +1,6 @@
+import { mergeOrderPatch, shouldApplyStatus } from "@/lib/checkout/statusGuard";
+import { foregroundInterval } from "@/lib/foregroundInterval";
+import { logDev } from "@/lib/logDev";
 import React, {
   createContext,
   useCallback,
@@ -26,10 +29,12 @@ import {
   type TrackingResponse,
 } from "@/lib/api/orders";
 import { ApiError, apiBaseUrl } from "@/lib/api/client";
+import { indexRoute, parseEtaRoute, type EtaBase, type RouteShape } from "@/lib/map/liveTrack";
 import {
   canShowDeliveryCode,
   courierAssignmentHint,
   isActiveOrderStatus,
+  isLiveTrackingStatus,
   isTerminalStatus,
   orderEtaMinutes,
   orderProgressStep,
@@ -149,6 +154,13 @@ export type ConfirmedOrder = {
   rated?: boolean;
 };
 
+export type EtaDetail = {
+  /** Tracé restant calculé par le serveur ; `null` s'il n'en a pas fourni. */
+  route: RouteShape | null;
+  /** Base du décompte, `null` quand le serveur n'a donné aucune durée. */
+  base: EtaBase | null;
+};
+
 type OrderTrackingContextValue = {
   active: boolean;
   phase: TrackingPhase;
@@ -158,12 +170,19 @@ type OrderTrackingContextValue = {
   tracking: TrackingResponse | null;
   courierPosition: CourierPosition | null;
   deliveryCode: DeliveryCode | null;
+  /** Le code a expiré : le client peut en demander un nouveau. */
+  deliveryCodeExpired: boolean;
+  /** Reprend un code régénéré sans attendre la prochaine relève. */
+  adoptDeliveryCode: (code: DeliveryCode) => void;
   etaLabel: string | null;
   etaAttribution: string | null;
+  /** Dernière relève de l'ETA : tracé restant et base du décompte. `null` sans relève. */
+  etaDetail: EtaDetail | null;
   trackingLink: TrackingLink;
   usingNativeIsland: boolean;
   confirmOrder: (order: ConfirmedOrder) => void;
-  patchLastOrder: (patch: Partial<ConfirmedOrder>) => void;
+  /** `orderId` : ne touche la dernière commande que si c'est bien elle. */
+  patchLastOrder: (patch: Partial<ConfirmedOrder>, orderId?: string) => void;
   startTracking: (orderId?: string) => void;
   completeTracking: () => void;
   refreshOrder: () => Promise<Order | null>;
@@ -273,10 +292,12 @@ export function OrderTrackingProvider({
   const [courierPosition, setCourierPosition] =
     useState<CourierPosition | null>(null);
   const [deliveryCode, setDeliveryCode] = useState<DeliveryCode | null>(null);
+  const [deliveryCodeExpired, setDeliveryCodeExpired] = useState(false);
   const [watchingId, setWatchingId] = useState<string | null>(null);
   const [liveEta, setLiveEta] = useState<number | null>(null);
   const [etaLabel, setEtaLabel] = useState<string | null>(null);
   const [etaAttribution, setEtaAttribution] = useState<string | null>(null);
+  const [etaDetail, setEtaDetail] = useState<EtaDetail | null>(null);
   const [trackingLink, setTrackingLink] = useState<TrackingLink>("idle");
   const activityIdRef = useRef<string | null>(null);
 
@@ -377,6 +398,10 @@ export function OrderTrackingProvider({
         router.push(`/(customer)/order/${id}`);
         return;
       }
+      if (push.destination === "chat") {
+        router.navigate(`/(customer)/chat/${id}`);
+        return;
+      }
       router.push(`/(customer)/tracking?id=${id}`);
     },
     [startTracking]
@@ -408,7 +433,7 @@ export function OrderTrackingProvider({
         if (!last || !isFreshNotification(last.notification.date)) return;
         follow(last.notification, true);
       })
-      .catch(() => {});
+      .catch((err) => logDev("order-tracking", err));
 
     return () => {
       received.remove();
@@ -427,6 +452,7 @@ export function OrderTrackingProvider({
       setTracking(null);
       setCourierPosition(null);
       setDeliveryCode(null);
+      setDeliveryCodeExpired(false);
       setWatchingId(confirmed.orderId);
       const accountId = session?.accountId;
       if (accountId) {
@@ -461,9 +487,12 @@ export function OrderTrackingProvider({
     [session?.accountId]
   );
 
-  const patchLastOrder = useCallback((patch: Partial<ConfirmedOrder>) => {
-    setLastOrder((prev) => (prev ? { ...prev, ...patch } : prev));
-  }, []);
+  const patchLastOrder = useCallback(
+    (patch: Partial<ConfirmedOrder>, orderId?: string) => {
+      setLastOrder((prev) => mergeOrderPatch(prev, patch, orderId));
+    },
+    []
+  );
 
   const refreshOrder = useCallback(async () => {
     const id = watchingId ?? lastOrder?.orderId;
@@ -484,6 +513,7 @@ export function OrderTrackingProvider({
       setTracking(null);
       setCourierPosition(null);
       setDeliveryCode(null);
+      setDeliveryCodeExpired(false);
       setWatchingId(null);
       setActive(false);
       return;
@@ -529,11 +559,34 @@ export function OrderTrackingProvider({
     };
   }, [session?.accountId, session?.role]);
 
+  // Latest status shown for the watched order (guards against stale replies).
+  const shownStatusRef = useRef<{ id: string; status: string } | null>(null);
+  useEffect(() => {
+    const status = lastOrder?.status ?? order?.status;
+    const id = lastOrder?.orderId ?? order?.id;
+    if (!id || !status) return;
+    const prev = shownStatusRef.current;
+    if (!prev || prev.id !== id || shouldApplyStatus(prev.status, status)) {
+      shownStatusRef.current = { id, status };
+    }
+  }, [lastOrder?.orderId, lastOrder?.status, order?.id, order?.status]);
+
   useEffect(() => {
     if (!watchingId) return;
     let cancelled = false;
+    let stopped = false;
+    let inFlight = false;
+    let stopTimer: (() => void) | null = null;
 
-    const tick = async () => {
+    const stopPolling = () => {
+      stopped = true;
+      if (stopTimer) {
+        stopTimer();
+        stopTimer = null;
+      }
+    };
+
+    const run = async () => {
       try {
         let next: Order | null = null;
         try {
@@ -552,12 +605,27 @@ export function OrderTrackingProvider({
                 : prev
             );
             setDeliveryCode(null);
+            setDeliveryCodeExpired(false);
             completeTracking();
+            stopPolling();
           }
           return;
         }
         const overlay = await applyTestOverlay(next);
         if (cancelled) return;
+        const shown = shownStatusRef.current;
+        if (
+          shown &&
+          shown.id === watchingId &&
+          !shouldApplyStatus(shown.status, overlay.order.status)
+        ) {
+          // Older reply overtaken by a newer one: ignore it.
+          return;
+        }
+        shownStatusRef.current = {
+          id: watchingId,
+          status: overlay.order.status,
+        };
         setOrder(overlay.order);
         setLastOrder((prev) => confirmedFromOrder(overlay.order, prev));
         if (
@@ -568,6 +636,7 @@ export function OrderTrackingProvider({
         }
         if (isTerminalStatus(overlay.order.status)) {
           setDeliveryCode(null);
+          setDeliveryCodeExpired(false);
         }
 
         if (overlay.tracking) {
@@ -606,7 +675,10 @@ export function OrderTrackingProvider({
         if (canShowDeliveryCode(overlay.order.status)) {
           try {
             const code = await getDeliveryCode(watchingId);
-            if (!cancelled) setDeliveryCode(code);
+            if (!cancelled) {
+              setDeliveryCode(code);
+              setDeliveryCodeExpired(false);
+            }
           } catch (err) {
             if (overlay.code) {
               setDeliveryCode(overlay.code);
@@ -616,23 +688,38 @@ export function OrderTrackingProvider({
                 err.problem.code === "delivery_code_expired")
             ) {
               setDeliveryCode(null);
+              // Expiré : on garde de quoi proposer un nouveau code.
+              setDeliveryCodeExpired(err.problem.code === "delivery_code_expired");
             }
           }
         }
 
         if (isTerminalStatus(overlay.order.status)) {
           completeTracking();
+          stopPolling();
         }
       } catch {
         // keep last known state
       }
     };
 
+    // One poll at a time: a slow reply must not overlap the next tick.
+    const tick = async () => {
+      if (cancelled || stopped || inFlight) return;
+      inFlight = true;
+      try {
+        await run();
+      } finally {
+        inFlight = false;
+      }
+    };
+
     void tick();
-    const interval = setInterval(() => void tick(), 1500);
+    // Only while the app is on screen: off screen the customer is not looking.
+    stopTimer = foregroundInterval(() => void tick(), 1500);
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      stopPolling();
     };
   }, [watchingId, completeTracking]);
 
@@ -640,8 +727,14 @@ export function OrderTrackingProvider({
     setLiveEta(null);
     setEtaLabel(null);
     setEtaAttribution(null);
+    setEtaDetail(null);
   }, [watchingId]);
 
+  // En direct, l'ETA et le tracé sont relus toutes les 20 s (le serveur met le
+  // résultat en cache 15 s) ; avant la prise en charge, une fois par minute suffit.
+  const etaLive =
+    tracking?.live === true ||
+    isLiveTrackingStatus(order?.status ?? tracking?.status ?? "");
   useEffect(() => {
     if (!watchingId || isTerminalStatus(order?.status ?? "")) return;
     let cancelled = false;
@@ -656,6 +749,9 @@ export function OrderTrackingProvider({
             `${Math.max(0, Math.round(minSec / 60))}–${Math.max(0, Math.round(maxSec / 60))} min`
           );
         }
+        const remainingSec =
+          eta.remaining_sec ??
+          (eta.remaining_min != null ? eta.remaining_min * 60 : undefined);
         const minutes =
           eta.remaining_min ??
           eta.eta_min ??
@@ -666,17 +762,46 @@ export function OrderTrackingProvider({
               : undefined);
         if (minutes != null) setLiveEta(minutes);
         setEtaAttribution(eta.attribution?.trim() || null);
+
+        const route = parseEtaRoute(eta.route);
+        const routeMeters = route
+          ? route.distanceMeters || indexRoute(route)?.totalMeters || 0
+          : 0;
+        setEtaDetail({
+          route,
+          base:
+            remainingSec != null && Number.isFinite(remainingSec)
+              ? { remainingSec, remainingMeters: routeMeters, fetchedAtMs: Date.now() }
+              : null,
+        });
+
+        // Avant le premier point du flux, la dernière position connue place déjà le livreur.
+        const seed = eta.courier;
+        if (
+          (etaLive || eta.live === true) &&
+          seed &&
+          Number.isFinite(seed.lat) &&
+          Number.isFinite(seed.lng)
+        ) {
+          // ts 0 : « âge inconnu », tout vrai point du flux le remplace.
+          setCourierPosition((prev) =>
+            prev ?? { lat: seed.lat as number, lng: seed.lng as number, ts: 0 }
+          );
+        }
       } catch {
         // ETA is meaningful once a courier is moving; keep the last value.
       }
     };
     void load();
-    const interval = setInterval(() => void load(), 60_000);
+    const stopTimer = foregroundInterval(
+      () => void load(),
+      etaLive ? 20_000 : 60_000
+    );
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      stopTimer();
     };
-  }, [watchingId, order?.status]);
+  }, [watchingId, order?.status, etaLive]);
 
   useEffect(() => {
     const status = tracking?.status ?? "";
@@ -791,7 +916,7 @@ export function OrderTrackingProvider({
                     setLastOrder((prev) => confirmedFromOrder(next, prev));
                     setTracking(track);
                   })
-                  .catch(() => {});
+                  .catch((err) => logDev("order-tracking", err));
               }
             }
           }
@@ -818,12 +943,18 @@ export function OrderTrackingProvider({
     }
   }, [active, phase]);
 
+  const adoptDeliveryCode = useCallback((code: DeliveryCode) => {
+    setDeliveryCode(code);
+    setDeliveryCodeExpired(false);
+  }, []);
+
   const value = useMemo(
     () => ({
       active,
       phase,
       etaLabel,
       etaAttribution,
+      etaDetail,
       trackingLink,
       totalSteps: ORDER_PROGRESS_STEPS,
       lastOrder,
@@ -831,6 +962,8 @@ export function OrderTrackingProvider({
       tracking,
       courierPosition,
       deliveryCode,
+      deliveryCodeExpired,
+      adoptDeliveryCode,
       usingNativeIsland,
       confirmOrder,
       patchLastOrder,
@@ -843,12 +976,15 @@ export function OrderTrackingProvider({
       phase,
       etaLabel,
       etaAttribution,
+      etaDetail,
       trackingLink,
       lastOrder,
       order,
       tracking,
       courierPosition,
       deliveryCode,
+      deliveryCodeExpired,
+      adoptDeliveryCode,
       usingNativeIsland,
       confirmOrder,
       patchLastOrder,

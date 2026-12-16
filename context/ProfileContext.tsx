@@ -13,6 +13,15 @@ import {
   type ClientPaymentMethod,
 } from "@/lib/payments";
 import type { DeliveryMode } from "@/lib/api/orders";
+import type { PlaceHit } from "@/lib/api/places";
+import {
+  loadAddressGeo,
+  lookupAddressGeo,
+  saveAddressGeo,
+  withAddressGeo,
+  type AddressGeoMap,
+} from "@/lib/addressGeo";
+import type { LatLng } from "@/lib/checkout/dropoff";
 import {
   defaultHomeAddress,
   emptyUserProfile,
@@ -47,6 +56,10 @@ type ProfileContextValue = {
   updateProfile: (
     patch: Partial<Omit<CustomerProfile, "paymentLabel">>
   ) => Promise<void>;
+  /** Coordinates of the current delivery address, when it came from a place search. */
+  addressCoords: LatLng | null;
+  /** Use a place search hit as the delivery address, keeping its coordinates. */
+  selectPlace: (hit: PlaceHit) => Promise<void>;
   addresses: SavedAddress[];
   selectedAddressId: string;
   selectedAddress: SavedAddress;
@@ -94,6 +107,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [selectedPaymentId, setSelectedPaymentIdState] = useState(
     CLIENT_PAYMENT_METHODS[0].id
   );
+  const [addressGeo, setAddressGeo] = useState<AddressGeoMap>({});
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("standard");
   const [appliedPromo, setAppliedPromo] = useState<AppliedPromo>(null);
 
@@ -127,6 +141,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       if (!session?.accountId) {
         if (!cancelled) {
           setProfile(GUEST_PROFILE);
+          setAddressGeo({});
           setAddresses([GUEST_HOME]);
           setSelectedAddressIdState(GUEST_HOME.id);
           setProfileReady(true);
@@ -137,7 +152,9 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       setProfileReady(false);
       const accountId = session.accountId;
       const stored = await loadUserProfile(accountId);
+      const geo = await loadAddressGeo(accountId).catch(() => ({}));
       if (cancelled) return;
+      setAddressGeo(geo);
 
       if (stored && (stored.name || stored.email || stored.phone)) {
         setProfile(toCustomerProfile(stored));
@@ -205,6 +222,27 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     [addresses, persistFull, profile, selectedAddressId]
   );
 
+  const selectPlace = useCallback(
+    async (hit: PlaceHit) => {
+      const accountId = session?.accountId;
+      const nextGeo = withAddressGeo(addressGeo, hit.label, {
+        lat: hit.lat,
+        lng: hit.lng,
+      });
+      setAddressGeo(nextGeo);
+      if (accountId) {
+        await saveAddressGeo(accountId, nextGeo).catch(() => undefined);
+      }
+      await updateProfile({ address: hit.label });
+    },
+    [addressGeo, session?.accountId, updateProfile]
+  );
+
+  const addressCoords = useMemo(
+    () => lookupAddressGeo(addressGeo, profile.address),
+    [addressGeo, profile.address]
+  );
+
   const setSelectedAddressId = useCallback(
     (id: string) => {
       const addr = addresses.find((a) => a.id === id);
@@ -235,7 +273,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const applyPromoCode = useCallback((raw: string) => {
     const code = raw.trim().toUpperCase();
     if (code.length < 2) {
-      return { ok: false, message: "Saisis un code promo." };
+      return { ok: false, message: "Saisissez un code promo." };
     }
     setAppliedPromo({ code, label: code });
     return {
@@ -251,6 +289,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       profile,
       profileReady,
       updateProfile,
+      addressCoords,
+      selectPlace,
       addresses,
       selectedAddressId,
       selectedAddress,
@@ -268,6 +308,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       profile,
       profileReady,
       updateProfile,
+      addressCoords,
+      selectPlace,
       addresses,
       selectedAddressId,
       selectedAddress,

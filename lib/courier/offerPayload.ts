@@ -158,25 +158,56 @@ export type CourierPushKind =
   | "address"
   | "cash"
   | "rest"
+  | "message"
   | "unknown";
+
+export type OfferGoneReason = "cancelled" | "expired" | "taken" | "withdrawn";
 
 export function classifyCourierPush(
   raw: Record<string, unknown> | null | undefined
-): { kind: CourierPushKind; offer?: IncomingOffer; offerId?: string } {
+): {
+  kind: CourierPushKind;
+  offer?: IncomingOffer;
+  offerId?: string;
+  /** Why an offer is gone. Only "cancelled" can concern a mission in progress. */
+  goneReason?: OfferGoneReason;
+  /** A message from the customer: the order it belongs to. */
+  orderId?: string;
+  messageId?: string;
+} {
   const data = asRecord(raw);
   if (!data) return { kind: "unknown" };
   const event = eventOf(data);
   const offer = offerFromPushData(data);
   const offerId = offer?.id;
 
+  // A chat message carries the keys of its order, which can look like an
+  // offer's: it is told apart first.
+  if (event.includes("message")) {
+    return {
+      kind: "message",
+      orderId: pickString(data, "order_id", "orderId"),
+      messageId: pickString(data, "message_id", "messageId"),
+    };
+  }
+
   if (
     event.includes("expired") ||
     event.includes("cancelled") ||
     event.includes("canceled") ||
+    event.includes("withdrawn") ||
     event.includes("attribu") ||
     event.includes("taken")
   ) {
-    return { kind: "offer_gone", offerId };
+    const goneReason: OfferGoneReason =
+      event.includes("cancelled") || event.includes("canceled")
+        ? "cancelled"
+        : event.includes("expired")
+          ? "expired"
+          : event.includes("withdrawn")
+            ? "withdrawn"
+            : "taken";
+    return { kind: "offer_gone", offerId, goneReason };
   }
   if (event.includes("kyc")) return { kind: "kyc" };
   if (event.includes("safety") || event.includes("sos") || event.includes("alerte")) {

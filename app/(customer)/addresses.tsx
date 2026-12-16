@@ -1,19 +1,47 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MapPin, Pencil } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { useProfile } from "@/context/ProfileContext";
-import { searchPlaces, type PlaceHit } from "@/lib/api/places";
+import { PLACE_SEARCH_MIN_CHARS, usePlaceSearch } from "@/lib/api/usePlaceSearch";
+import { nearestLandmark, type Landmark } from "@/lib/api/zones";
+import { formatDistance } from "@/lib/nav/format";
 import { cardShadow } from "@/lib/shadows";
 
 export default function Addresses() {
-  const { addresses, selectedAddressId, setSelectedAddressId, profile, updateProfile } =
-    useProfile();
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<PlaceHit[]>([]);
+  const {
+    addresses,
+    selectedAddressId,
+    setSelectedAddressId,
+    profile,
+    selectPlace,
+    addressCoords,
+  } = useProfile();
+  const { query, setQuery, hits, loading, failed, reset } = usePlaceSearch();
+  const [landmark, setLandmark] = useState<Landmark | null>(null);
+
+  // Repère connu le plus proche de l'adresse choisie : une aide de plus pour le livreur.
+  const coordsLat = addressCoords?.lat;
+  const coordsLng = addressCoords?.lng;
+  useEffect(() => {
+    if (coordsLat == null || coordsLng == null) {
+      setLandmark(null);
+      return;
+    }
+    const controller = new AbortController();
+    nearestLandmark(coordsLat, coordsLng, controller.signal)
+      .then((found) => {
+        if (!controller.signal.aborted) setLandmark(found);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLandmark(null);
+      });
+    return () => controller.abort();
+  }, [coordsLat, coordsLng]);
+  const searching = query.trim().length >= PLACE_SEARCH_MIN_CHARS;
 
   const hasAddress = addresses.some((a) => a.line.trim());
 
@@ -29,36 +57,53 @@ export default function Addresses() {
         >
           <TextInput
             value={query}
-            onChangeText={(value) => {
-              setQuery(value);
-              if (value.trim().length < 2) {
-                setHits([]);
-                return;
-              }
-              void searchPlaces(value.trim())
-                .then(setHits)
-                .catch(() => setHits([]));
-            }}
+            onChangeText={setQuery}
+            accessibilityLabel="Rechercher une adresse ou un lieu"
             placeholder="Rechercher un lieu (2 lettres min.)"
             placeholderTextColor="#A79C8D"
             className="h-12 rounded-2xl border border-cream-border bg-white px-4 text-[16px] font-medium text-ink"
           />
-          {query.trim().length >= 2 ? (
+          {searching ? (
             <Text className="text-[13px] font-medium text-ink-faint">
               © OpenStreetMap contributors (ODbL)
+            </Text>
+          ) : null}
+          {searching && loading ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              className="text-[15px] font-medium text-ink-muted"
+            >
+              Recherche en cours…
+            </Text>
+          ) : null}
+          {searching && !loading && failed ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              className="text-[15px] font-semibold text-red-600"
+            >
+              La recherche n’a pas abouti. Vérifiez votre connexion et réessayez.
+            </Text>
+          ) : null}
+          {searching && !loading && !failed && hits.length === 0 ? (
+            <Text className="text-[15px] font-medium text-ink-muted">
+              Aucun lieu trouvé. Essayez avec un quartier ou un repère connu.
             </Text>
           ) : null}
           {hits.map((hit) => (
             <Pressable
               key={hit.label}
               onPress={() => {
-                void updateProfile({ address: hit.label });
-                setQuery("");
-                setHits([]);
+                void selectPlace(hit);
+                reset();
               }}
               className="rounded-2xl border border-cream-border bg-white px-4 py-3"
             >
               <Text className="text-[16px] font-semibold text-ink">{hit.label}</Text>
+              {hit.lat == null || hit.lng == null ? (
+                <Text className="mt-0.5 text-[13px] font-medium text-ink-faint">
+                  Position non fournie : vous devrez préciser où vous livrer.
+                </Text>
+              ) : null}
             </Pressable>
           ))}
           {!hasAddress ? (
@@ -73,7 +118,7 @@ export default function Addresses() {
                 Aucune adresse renseignée
               </Text>
               <Text className="mt-1.5 text-center text-[15px] font-medium text-ink-muted">
-                Ajoute ton adresse de livraison dans ton profil.
+                Ajoutez votre adresse de livraison dans votre profil.
               </Text>
               <View className="mt-5 w-full">
                 <Button
@@ -119,6 +164,14 @@ export default function Addresses() {
                       {line}
                       {detail ? ` · ${detail}` : ""}
                     </Text>
+                    {selected && landmark ? (
+                      <Text className="mt-1 text-[14px] font-semibold text-ink-soft">
+                        Repère proche : {landmark.name}
+                        {landmark.distance_m != null
+                          ? `, à ${formatDistance(landmark.distance_m)}`
+                          : ""}
+                      </Text>
+                    ) : null}
                   </View>
                   {selected ? (
                     <View className="h-[22px] w-[22px] rounded-full border-[6px] border-brand bg-white" />

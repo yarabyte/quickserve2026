@@ -95,6 +95,21 @@ function sessionFromTokens(
   };
 }
 
+type RefreshOutcome =
+  | { kind: "ok"; session: AuthSession }
+  | { kind: "ended" }
+  | { kind: "transient"; error: unknown };
+
+function transientRefreshError(cause: unknown): ApiError {
+  if (cause instanceof ApiError) return cause;
+  return new ApiError({
+    status: 0,
+    code: "network_error",
+    userMessage: "Connexion impossible. Vérifiez votre réseau et réessayez.",
+    raw: { error: String(cause) },
+  });
+}
+
 export function routeForRole(role: AuthRole): string {
   if (!roleAllowedInApp(role)) return "/wrong-app";
   if (role === "courier") return "/(courier)/home";
@@ -110,7 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
   const [profileEpoch, setProfileEpoch] = useState(0);
   const sessionRef = useRef<AuthSession | null>(null);
-  const refreshPromiseRef = useRef<Promise<AuthSession | null> | null>(null);
+  const refreshPromiseRef = useRef<Promise<RefreshOutcome> | null>(null);
 
   const bumpProfile = useCallback(() => {
     setProfileEpoch((n) => n + 1);
@@ -135,46 +150,83 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const persist = useCallback(async (next: AuthSession) => {
+  /**
+   * Bumped when logout starts. Any refresh that began earlier must not write
+   * its (late) result to storage or state: it would resurrect the session.
+   */
+  const logoutGenRef = useRef(0);
+  /** Refresh token issued by a refresh that finished after logout began. */
+  const lateRefreshTokenRef = useRef<string | null>(null);
+  const loggingOutRef = useRef(false);
+
+  const persist = useCallback(async (next: AuthSession, gen?: number) => {
+    if (gen !== undefined && gen !== logoutGenRef.current) return false;
     await saveSession(next);
+    if (gen !== undefined && gen !== logoutGenRef.current) {
+      // Logout started while the write was pending: undo it.
+      await clearSession();
+      return false;
+    }
     sessionRef.current = next;
     setSession(next);
+    return true;
   }, []);
 
   const clearLocal = useCallback(async () => {
+    const ended = sessionRef.current;
     await clearSession();
     sessionRef.current = null;
     setSession(null);
     setPendingSignup(null);
+    // A revoked or expired session ends here, not through logout(). The phone
+    // must not keep tracking a courier who is no longer signed in.
+    // Not awaited: the session is already gone, and a slow native call must
+    // not hold up whoever is waiting for the sign-out to finish.
+    if (isCourierApp && ended?.role === "courier") {
+      void stopCourierBackgroundLocation().catch(() => undefined);
+      if (ended.accountId) {
+        void clearShiftOpen(ended.accountId).catch(() => undefined);
+      }
+    }
   }, []);
 
-  const tryRefresh = useCallback(async (): Promise<AuthSession | null> => {
+  const runRefresh = useCallback((): Promise<RefreshOutcome> => {
     if (refreshPromiseRef.current) return refreshPromiseRef.current;
+    if (loggingOutRef.current) return Promise.resolve({ kind: "ended" });
 
-    const run = (async () => {
+    const gen = logoutGenRef.current;
+    const run = (async (): Promise<RefreshOutcome> => {
       const current = sessionRef.current;
       if (!current?.refreshToken) {
-        await clearLocal();
-        return null;
+        if (gen === logoutGenRef.current) await clearLocal();
+        return { kind: "ended" };
       }
       try {
         const { data } = await authApi.refreshSession({
           refreshToken: current.refreshToken,
         });
-        const next = sessionFromTokens(data, current.role, current.accountId);
-        await persist(next);
-        return next;
-      } catch (err) {
-        if (err instanceof ApiError) {
-          if (
-            err.problem.code === "refresh_token_revoked" ||
-            err.problem.code === "invalid_refresh_token" ||
-            err.problem.status === 401
-          ) {
-            await clearLocal();
-          }
+        if (gen !== logoutGenRef.current) {
+          // Logout began mid-flight: keep the rotated token only so that
+          // logout can revoke it, never persist it.
+          lateRefreshTokenRef.current = data.refresh_token;
+          return { kind: "ended" };
         }
-        return null;
+        const next = sessionFromTokens(data, current.role, current.accountId);
+        const saved = await persist(next, gen);
+        return saved ? { kind: "ok", session: next } : { kind: "ended" };
+      } catch (err) {
+        if (gen !== logoutGenRef.current) return { kind: "ended" };
+        if (
+          err instanceof ApiError &&
+          (err.problem.code === "refresh_token_revoked" ||
+            err.problem.code === "invalid_refresh_token" ||
+            err.problem.status === 401)
+        ) {
+          await clearLocal();
+          return { kind: "ended" };
+        }
+        // Offline, timeout, 5xx: the session is still valid server-side.
+        return { kind: "transient", error: err };
       } finally {
         refreshPromiseRef.current = null;
       }
@@ -184,25 +236,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return run;
   }, [clearLocal, persist]);
 
-  const getAccessToken = useCallback(async () => {
-    const current = sessionRef.current;
-    if (!current) return null;
-    if (current.expiresAt - Date.now() < 60_000) {
-      const refreshed = await tryRefresh();
-      return refreshed?.accessToken ?? null;
-    }
-    return current.accessToken;
-  }, [tryRefresh]);
+  const tryRefresh = useCallback(async (): Promise<AuthSession | null> => {
+    const out = await runRefresh();
+    return out.kind === "ok" ? out.session : null;
+  }, [runRefresh]);
+
+  /**
+   * strict: throw a network error when the token cannot be renewed for a
+   * transient reason (so the request is not sent without Authorization).
+   * Otherwise fall back to the current token.
+   */
+  const resolveAccessToken = useCallback(
+    async (strict: boolean): Promise<string | null> => {
+      const current = sessionRef.current;
+      if (!current) return null;
+      if (current.expiresAt - Date.now() >= 60_000) return current.accessToken;
+      const out = await runRefresh();
+      if (out.kind === "ok") return out.session.accessToken;
+      if (out.kind === "ended") return null;
+      if (!strict || current.expiresAt > Date.now()) return current.accessToken;
+      throw transientRefreshError(out.error);
+    },
+    [runRefresh]
+  );
+
+  const getAccessToken = useCallback(
+    () => resolveAccessToken(false),
+    [resolveAccessToken]
+  );
 
   useEffect(() => {
     configureApiAuth({
-      getAccessToken,
+      getAccessToken: () => resolveAccessToken(true),
       refreshAccessToken: async () => {
-        const refreshed = await tryRefresh();
-        return refreshed?.accessToken ?? null;
+        const out = await runRefresh();
+        if (out.kind === "ok") return out.session.accessToken;
+        if (out.kind === "transient") throw transientRefreshError(out.error);
+        return null;
       },
     });
-  }, [getAccessToken, tryRefresh]);
+  }, [resolveAccessToken, runRefresh]);
 
   const login = useCallback(
     async (identifier: string, password: string) => {
@@ -214,7 +287,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             status: 400,
             code: "phone_invalid",
             userMessage:
-              "Numéro de téléphone invalide. Utilise le format international.",
+              "Numéro de téléphone invalide. Utilisez le format international.",
             raw: {},
           });
         }
@@ -223,11 +296,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data: tokens } = await authApi.login({ identifier: id, password });
       const next = sessionFromTokens(tokens, "client");
       if (!roleAllowedInApp(next.role)) {
+        // The server already issued tokens for this unusable session: revoke
+        // them (best effort, never delays the error shown to the user).
+        void authApi
+          .revokeSession({ refreshToken: tokens.refresh_token })
+          .catch(() => {});
         throw new ApiError({
           status: 403,
           code: "wrong_app",
           userMessage: isCourierApp
-            ? "Ce compte n’est pas un compte coursier. Ouvre l’app Quick Serve."
+            ? "Ce compte n’est pas un compte coursier. Ouvrez l’app Quick Serve."
             : "Ce compte coursier doit utiliser l’app Quick Serve Coursier.",
           raw: {},
         });
@@ -275,7 +353,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             status: 400,
             code: "phone_invalid",
             userMessage:
-              "Numéro invalide. Indique l’indicatif pays (ex. +237…).",
+              "Numéro invalide. Indiquez l’indicatif pays (ex. +237…).",
             raw: {},
           });
         }
@@ -298,7 +376,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         verificationId: data.verification_id,
         channel: input.method,
         role: data.role || input.role,
-        debugCode: data.debug_code,
+        debugCode: __DEV__ ? data.debug_code : undefined,
         supportCode: data.support_code,
         displayName: input.displayName.trim(),
         email: input.method === "email" ? input.email?.trim() : undefined,
@@ -380,7 +458,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const next: PendingSignup = {
       ...pendingSignup,
       verificationId: data.verification_id,
-      debugCode: data.debug_code,
+      debugCode: __DEV__ ? data.debug_code : undefined,
     };
     setPendingSignup(next);
     return next;
@@ -420,14 +498,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    if (current?.refreshToken) {
+    // Authenticated cleanup is done. From here on no refresh may persist
+    // tokens: invalidate any in flight, let it settle, then revoke the latest
+    // rotated refresh token rather than the stale one captured earlier.
+    loggingOutRef.current = true;
+    logoutGenRef.current += 1;
+    lateRefreshTokenRef.current = null;
+    const inflight = refreshPromiseRef.current;
+    if (inflight) {
       try {
-        await authApi.revokeSession({ refreshToken: current.refreshToken });
+        await inflight;
+      } catch {
+        // ignore
+      }
+    }
+    const refreshToRevoke =
+      lateRefreshTokenRef.current ??
+      sessionRef.current?.refreshToken ??
+      current?.refreshToken;
+    lateRefreshTokenRef.current = null;
+    if (refreshToRevoke) {
+      try {
+        await authApi.revokeSession({ refreshToken: refreshToRevoke });
       } catch {
         // best-effort
       }
     }
-    await clearLocal();
+    try {
+      await clearLocal();
+    } finally {
+      loggingOutRef.current = false;
+    }
   }, [clearLocal]);
 
   const value = useMemo<AuthContextValue>(
@@ -472,7 +573,14 @@ export function getErrorMessage(
   err: unknown,
   fallback = "Une erreur est survenue."
 ): string {
-  if (err instanceof ApiError) return err.problem.userMessage;
+  if (err instanceof ApiError) {
+    const { status, traceId, userMessage } = err.problem;
+    // Server-side failures: expose the trace id so support / the backend team
+    // can find the exact request (contract: "joindre l'X-Request-ID").
+    return status >= 500 && traceId
+      ? `${userMessage} (réf. ${traceId.slice(0, 12)})`
+      : userMessage;
+  }
   if (err instanceof Error && err.message) return err.message;
   return fallback;
 }

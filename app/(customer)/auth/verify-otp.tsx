@@ -35,13 +35,13 @@ export default function VerifyOtp() {
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(30);
-  const [debugHint, setDebugHint] = useState(pendingSignup?.debugCode);
+  const [debugHint, setDebugHint] = useState(__DEV__ ? pendingSignup?.debugCode : undefined);
 
   useEffect(() => {
     if (!pendingSignup) {
       router.replace(authRoutes().signup as never);
     } else {
-      setDebugHint(pendingSignup.debugCode);
+      setDebugHint(__DEV__ ? pendingSignup.debugCode : undefined);
     }
   }, [pendingSignup]);
 
@@ -54,7 +54,7 @@ export default function VerifyOtp() {
   const submit = async () => {
     const trimmed = code.replace(/\D/g, "");
     if (trimmed.length !== 6) {
-      setError("Saisis le code à 6 chiffres.");
+      setError("Saisissez le code à 6 chiffres.");
       return;
     }
     setError("");
@@ -78,7 +78,7 @@ export default function VerifyOtp() {
     setResending(true);
     try {
       const pending = await resendSignupOtp();
-      setDebugHint(pending.debugCode);
+      setDebugHint(__DEV__ ? pending.debugCode : undefined);
       setCooldown(30);
       setCode("");
     } catch (err) {
@@ -145,7 +145,7 @@ export default function VerifyOtp() {
 
           <View className="flex-1 justify-end px-4 pb-4 pt-8">
             <Text className="mb-1.5 px-2 text-[34px] font-extrabold leading-[1.08] tracking-tight text-white">
-              Vérifie ton compte
+              Vérifiez votre compte
             </Text>
             <Text className="mb-5 px-2 text-[16px] leading-[1.4] text-white/75">
               Entre le code à 6 chiffres reçu par {channelLabel}.
@@ -167,11 +167,11 @@ export default function VerifyOtp() {
 
               {pendingSignup?.supportCode ? (
                 <Text className="mt-2 text-[15px] font-bold text-ink">
-                  Ton code support : {pendingSignup.supportCode}
+                  Votre code support : {pendingSignup.supportCode}
                 </Text>
               ) : null}
 
-              {debugHint ? (
+              {__DEV__ && debugHint ? (
                 <Text className="mt-2 text-[14px] font-semibold text-ink-faint">
                   QA · code debug : {debugHint}
                 </Text>

@@ -69,7 +69,44 @@ app/
 lib/
   appVariant.ts            EXPO_PUBLIC_APP_VARIANT = consumer | courier
   auth/appRoutes.ts        Login / signup paths per variant
+  api/                     One file per backend module; client.ts holds auth refresh, timeout, retry
+  courier/missionMachine.ts  Allowed mission status transitions (what the app may request)
+  nav/                     Turn-by-turn engine: route parsing, snapping, off-route, steps, ETA, reroute policy
+  map/                     GPS filtering and marker smoothing
+  dev/testMission.ts       Local simulated missions, development builds only
 ```
+
+## Tests
+
+```bash
+npm run typecheck    # tsc --noEmit
+npm test             # jest-expo, files under __tests__/
+```
+
+CI (`.github/workflows/ci.yml`) runs both on every push and pull request.
+
+The tests cover logic only: no simulator, device or live API is involved. Map smoothness, camera, voice, back navigation and kill/reopen still need a device; `docs/uat-exit-criteria.md` lists what is proven and what is not.
+
+## Courier navigation
+
+`GET /missions/{id}/navigation` returns the destination, a GeoJSON route and its steps. The app does not draw a straight line when it fails: it shows the error, offers a retry and keeps the external-navigation button. The contract, the error codes and the points still open with the backend are in `docs/BACKEND-NAVIGATION-CONTRACT.md`.
+
+## Courier UI
+
+The courier app uses a neutral dark theme with the Quick Serve orange as the action colour, a giant GO button on Home, and one set of components in `components/courier/`. All copy addresses the user with "vous", in the three apps. Tokens live in `lib/design/tokens.ts` and are mirrored in `tailwind.config.js` (a test keeps them in sync). Rules and the component list: `docs/COURIER-UI.md`.
+
+## Documentation
+
+| File | Content |
+|---|---|
+| `docs/COURIER-UI.md` | Courier design rules: tokens, components, accessibility and layout checks |
+| `docs/BACKEND-NAVIGATION-CONTRACT.md` | Navigation payload, error handling, open questions for the backend |
+| `docs/PAYMENT-AUDIT.md` | Payment audit: defects verified and fixed, items only reported, questions for the backend |
+| `docs/PAYMENT-FAPSHI.md` (backend repo) | Fapshi Mobile Money: activation, flow, limits, what is not tested |
+| `docs/uat-api-matrix.md` | UAT scenarios and the list of endpoints the code calls |
+| `docs/uat-exit-criteria.md` | Exit criteria and the current proof for each |
+
+Local test missions (`TEST-*`) exist only in development builds. A release build always goes through the API.
 
 ## Source design
 

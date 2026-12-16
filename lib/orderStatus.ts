@@ -12,6 +12,17 @@ export const LIVE_TRACKING_STATUSES: OrderStatus[] = [
   "AT_CLIENT",
 ];
 
+/** Commande payée mais pas encore en route : on attend le restaurant ou un livreur. */
+export const WAITING_STATUSES: OrderStatus[] = [
+  "PAYMENT_PENDING",
+  "PAID",
+  "ACCEPTED",
+  "PREPARING",
+  "READY",
+  "COURIER_ASSIGNED",
+  "AT_RESTAURANT",
+];
+
 export const DELIVERY_CODE_STATUSES: OrderStatus[] = [
   "PICKED_UP",
   "DELIVERING",
@@ -112,6 +123,10 @@ export function isLiveTrackingStatus(status: OrderStatus | string): boolean {
   return LIVE_TRACKING_STATUSES.includes(status as OrderStatus);
 }
 
+export function isWaitingStatus(status: OrderStatus | string): boolean {
+  return WAITING_STATUSES.includes(status as OrderStatus);
+}
+
 export function canShowDeliveryCode(status: OrderStatus | string): boolean {
   return DELIVERY_CODE_STATUSES.includes(status as OrderStatus);
 }
@@ -147,9 +162,9 @@ export function courierAssignmentHint(status: OrderStatus | string): string {
       return "Un livreur a été assigné et se dirige vers le restaurant.";
     case "PICKED_UP":
     case "DELIVERING":
-      return "Ton livreur est en route.";
+      return "Votre livreur est en route.";
     case "AT_CLIENT":
-      return "Ton livreur est arrivé.";
+      return "Votre livreur est arrivé.";
     case "DELIVERED":
       return "Commande livrée. Merci et bon appétit !";
     case "DELIVERY_FAILED":
@@ -157,4 +172,63 @@ export function courierAssignmentHint(status: OrderStatus | string): string {
     default:
       return "Assigné dès que la commande est prête";
   }
+}
+
+export type TrackingChip = { label: string; tone: "info" | "success" | "danger" };
+
+/**
+ * Short line shown over the live map. It only says what is true: an unpaid
+ * order is not "en préparation", and neither is one the restaurant has not
+ * accepted yet.
+ */
+export function trackingChip(status: OrderStatus | string): TrackingChip | null {
+  switch (status) {
+    case "DRAFT":
+      return { label: "Commande non payée", tone: "info" };
+    case "PAYMENT_PENDING":
+      return { label: "Paiement en attente", tone: "info" };
+    case "PAID":
+      return { label: "En attente du restaurant", tone: "info" };
+    case "ACCEPTED":
+    case "PREPARING":
+    case "READY":
+      return { label: "En préparation", tone: "info" };
+    case "COURIER_ASSIGNED":
+    case "AT_RESTAURANT":
+      return { label: "Livreur en route vers le restaurant", tone: "info" };
+    case "PICKED_UP":
+    case "DELIVERING":
+      return { label: "Livreur en route vers vous", tone: "info" };
+    case "AT_CLIENT":
+      return { label: "Votre livreur est arrivé", tone: "success" };
+    case "DELIVERED":
+      return { label: "Livrée", tone: "success" };
+    case "DELIVERY_FAILED":
+      return { label: "Livraison non aboutie", tone: "danger" };
+    case "CANCELLED":
+      return { label: "Commande annulée", tone: "danger" };
+    default:
+      return null;
+  }
+}
+
+const UNPAID_STATUSES = ["DRAFT", "PAYMENT_PENDING", "CANCELLED"];
+const ENDED_STATUSES = ["DELIVERED", "DELIVERY_FAILED", "CANCELLED"];
+
+/**
+ * Label of the grand total on the confirmation screen. "Total payé" is only
+ * true once money moved: an order paid in cash is settled at the door, so it
+ * must not read "payé" while the courier is still on the way.
+ */
+export function orderTotalLabel(
+  paymentMethod: string | null | undefined,
+  status: OrderStatus | string
+): string {
+  if (UNPAID_STATUSES.includes(status)) return "Total";
+  if (paymentMethod === "cash") {
+    return status === "DELIVERED" ? "Total payé" : "Total à payer à la livraison";
+  }
+  return ENDED_STATUSES.includes(status) && status !== "DELIVERED"
+    ? "Total"
+    : "Total payé";
 }

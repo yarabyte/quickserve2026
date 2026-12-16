@@ -49,6 +49,7 @@ export function CourierMap({
   destination,
   tone = "light",
   showCourier = true,
+  straightFallback = true,
 }: CourierMapProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const tiles = useMapTiles();
@@ -104,7 +105,7 @@ export function CourierMap({
   }, [courier, destination, showCourier, size.height, size.width, tiles.template]);
 
   return (
-    <View className="flex-1 overflow-hidden bg-[#1E1712]" onLayout={onLayout}>
+    <View className="flex-1 overflow-hidden bg-night-cardAlt" onLayout={onLayout}>
       <View
         style={[
           StyleSheet.absoluteFill,
@@ -126,7 +127,7 @@ export function CourierMap({
           />
         ))}
       </View>
-      {frame?.courier && frame.destination ? (
+      {straightFallback && frame?.courier && frame.destination ? (
         <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
           <Line
             x1={frame.courier.left}

@@ -1,3 +1,4 @@
+import { logDev } from "@/lib/logDev";
 import * as Battery from "expo-battery";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
@@ -15,6 +16,20 @@ import { Alert, AppState, Linking, type AppStateStatus } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { isCourierApp } from "@/lib/appVariant";
 import { TEST_DISPATCH_COORDS } from "@/lib/api/zones";
+import {
+  isLocalTestMissionId,
+  localTestMissionId,
+} from "@/lib/dev/testMission";
+import {
+  isStaleSnapshot,
+  requestPath,
+} from "@/lib/courier/missionMachine";
+import { createIntentStore, runIntent } from "@/lib/api/intent";
+import { mergeTrips } from "@/lib/courier/trips";
+import {
+  describeNavigationError,
+  type NavigationFailure,
+} from "@/lib/nav/navigationError";
 import { publishTestInbox } from "@/lib/api/testInbox";
 import { getOrder, type OrderStatus } from "@/lib/api/orders";
 import {
@@ -39,6 +54,8 @@ import {
   liftCourierRest,
   pauseCourierRest,
   resumeCourierRest,
+  getActiveCourierMission,
+  getCourierShift,
   getMissionNavigation,
   getMissionRoutePlan,
   listCourierOffers,
@@ -76,20 +93,25 @@ import {
 } from "@/lib/courier/backgroundLocation";
 import { fetchCourierOrdersHistory } from "@/lib/courier/ordersHistory";
 import { classifyCourierPush, offerFromPushData } from "@/lib/courier/offerPayload";
+import { shouldOpenChat } from "@/lib/courier/messagePush";
 import { openExternalNavigation } from "@/lib/courier/maps";
 import {
   clearActiveMission,
   loadActiveMission,
   saveActiveMission,
+  type StoredMissionMeta,
 } from "@/lib/courier/missionStorage";
+import { missionAliveVerdict } from "@/lib/courier/missionAlive";
 import {
   hasActiveMission,
   resolveCourierRoute,
 } from "@/lib/courier/resolveCourierRoute";
+import { shiftReconcileVerdict } from "@/lib/courier/shiftReconcile";
 import {
   clearShiftOpen,
-  loadShiftOpen,
+  loadShiftForRestore,
   saveShiftOpen,
+  touchShiftSeen,
 } from "@/lib/courier/shiftStorage";
 import { loadCourierTrips, saveCourierTrip } from "@/lib/courier/tripHistory";
 import type { IncomingOffer, LocalTrip } from "@/lib/courier/types";
@@ -101,6 +123,8 @@ const PING_MIN_INTERVAL_MS = 10_000;
 const MAP_WATCH_INTERVAL_MS = 2_000;
 const MAP_WATCH_DISTANCE_M = 5;
 const OFFER_POLL_MS = 4_000;
+/** How often an online phone writes its proof of life (shiftStorage). */
+const SHIFT_HEARTBEAT_MS = 60_000;
 const DEFAULT_OFFER_SECONDS = 20;
 
 let notificationHandlerReady = false;
@@ -118,7 +142,16 @@ function ensureNotificationHandler() {
   });
 }
 
-type Coords = { lat: number; lng: number; heading?: number; ts?: number };
+type Coords = {
+  lat: number;
+  lng: number;
+  heading?: number;
+  ts?: number;
+  /** Horizontal accuracy in metres, when the device reports it. */
+  accuracy?: number;
+  /** Ground speed in m/s, when the device reports a valid one. */
+  speed?: number;
+};
 
 type CourierSessionValue = {
   online: boolean;
@@ -137,12 +170,18 @@ type CourierSessionValue = {
   dispatchHint: string;
   mission: Mission | null;
   navigation: NavigationPoint | null;
+  /** Last failed `GET /missions/{id}/navigation`; null once a route loads. */
+  navigationError: NavigationFailure | null;
   routePlan: RoutePlan | null;
   coords: Coords | null;
+  /** Last accepted device fix. Unlike `coords`, never the bootstrap fallback. */
+  liveFix: Coords | null;
   trips: LocalTrip[];
   clientAbsentUntil: number | null;
   safetyAlert: SafetyAlert | null;
   actionBusy: boolean;
+  /** The server accepted the delivery proof; only the completion is left. */
+  deliveryProofSent: boolean;
   refreshAll: () => Promise<void>;
   goOnline: (zoneId: string) => Promise<void>;
   goOffline: () => Promise<void>;
@@ -156,9 +195,14 @@ type CourierSessionValue = {
     extra?: { orderId?: string; reason?: string }
   ) => Promise<Mission>;
   completeActiveStop: () => Promise<RoutePlan | null>;
-  refreshNavigation: (to?: "restaurant" | "client") => Promise<void>;
+  /** Resolves with the navigation it stored, or null when the request failed. */
+  refreshNavigation: (
+    to?: "restaurant" | "client"
+  ) => Promise<NavigationPoint | null>;
   submitPickupCode: (code: string) => Promise<void>;
-  submitDeliveryCode: (code: string) => Promise<void>;
+  submitDeliveryCode: (code: string, cashReceived?: number) => Promise<void>;
+  /** Retries the completion after a proof the server already accepted. */
+  finishDelivery: (cashReceived?: number) => Promise<void>;
   submitDeliveryPhoto: (input: {
     fileUri: string;
     mimeType: string;
@@ -191,7 +235,7 @@ function isKycValidated(status: string | null | undefined) {
 }
 
 function isLocalTestMission(mission: Mission | null | undefined) {
-  return !!mission?.id?.startsWith("TEST-");
+  return isLocalTestMissionId(mission?.id);
 }
 
 function orderStatusFromMission(status: string): OrderStatus {
@@ -263,6 +307,8 @@ export function CourierSessionProvider({
   const [dispatchHint, setDispatchHint] = useState("");
   const [mission, setMission] = useState<Mission | null>(null);
   const [navigation, setNavigation] = useState<NavigationPoint | null>(null);
+  const [navigationError, setNavigationError] =
+    useState<NavigationFailure | null>(null);
   const [routePlan, setRoutePlan] = useState<RoutePlan | null>(null);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [trips, setTrips] = useState<LocalTrip[]>([]);
@@ -271,10 +317,29 @@ export function CourierSessionProvider({
   );
   const [safetyAlert, setSafetyAlert] = useState<SafetyAlert | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [deliveryProofFor, setDeliveryProofFor] = useState<string | null>(null);
 
   const onlineRef = useRef(online);
+  /** Start of the shift this phone shows, to spot a change while a request runs. */
+  const shiftStartedAtRef = useRef<number | null>(null);
+  // Who the in-memory state belongs to. Async work started for one account
+  // must not write into the session of the next one.
+  const accountRef = useRef<string | null>(session?.accountId ?? null);
+  // One Idempotency-Key and one frozen body per user action (accept, status
+  // step, proof, remittance…), reused while the outcome is unknown.
+  const intents = useRef(createIntentStore()).current;
+  const acceptInFlight = useRef(false);
+  const absentInFlight = useRef(false);
+  const archivedMissionId = useRef<string | null>(null);
+  const deliveryProofRef = useRef<string | null>(null);
+  const navGoneStrikes = useRef(0);
+  const handledResponseIds = useRef(new Set<string>());
   const offerRef = useRef(incomingOffer);
   const missionRef = useRef(mission);
+  const navigationRef = useRef(navigation);
+  useEffect(() => {
+    navigationRef.current = navigation;
+  }, [navigation]);
   const pathnameRef = useRef(pathname);
   const lastPingAt = useRef(0);
   const lastAcceptedFix = useRef<GpsFix | null>(null);
@@ -302,6 +367,9 @@ export function CourierSessionProvider({
     onlineRef.current = online;
   }, [online]);
   useEffect(() => {
+    shiftStartedAtRef.current = shiftStartedAt;
+  }, [shiftStartedAt]);
+  useEffect(() => {
     offerRef.current = incomingOffer;
   }, [incomingOffer]);
   useEffect(() => {
@@ -310,6 +378,66 @@ export function CourierSessionProvider({
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
+
+  // Logout, expired session or another account on the same phone: nothing of
+  // the previous courier's session survives (offer, mission, wallet, pending
+  // GPS pings, idempotency keys). Declared before the restore effect so the
+  // next account's mission is loaded into a clean session.
+  useEffect(() => {
+    const next = session?.accountId ?? null;
+    if (accountRef.current === next) return;
+    accountRef.current = next;
+    setOnline(false);
+    onlineRef.current = false;
+    setShiftBusy(false);
+    setShiftStartedAt(null);
+    setKycStatus(null);
+    setVehicle(null);
+    setCash(null);
+    setEarnings(null);
+    setRest(null);
+    setReputation(null);
+    setIncomingOffer(null);
+    offerRef.current = null;
+    setAvailableOrders([]);
+    setServerActiveTrips([]);
+    setDispatchHint("");
+    setMission(null);
+    missionRef.current = null;
+    setNavigation(null);
+    setNavigationError(null);
+    setRoutePlan(null);
+    setCoords(null);
+    coordsRef.current = null;
+    lastAcceptedFix.current = null;
+    setTrips([]);
+    setClientAbsentUntil(null);
+    setSafetyAlert(null);
+    setActionBusy(false);
+    setDeliveryProofFor(null);
+    deliveryProofRef.current = null;
+    pendingPings.current = [];
+    lastPingAt.current = 0;
+    intents.clear();
+    acceptInFlight.current = false;
+    absentInFlight.current = false;
+    archivedMissionId.current = null;
+    navGoneStrikes.current = 0;
+    handledResponseIds.current.clear();
+  }, [intents, session?.accountId]);
+
+  /** Saves the live mission with what only the phone knows (best effort). */
+  const persistMission = useCallback(
+    async (next: Mission, offer: IncomingOffer | null = offerRef.current) => {
+      const accountId = session?.accountId;
+      if (!accountId || accountRef.current !== accountId) return;
+      const meta: StoredMissionMeta | undefined = deliveryProofRef.current
+        ? { deliveryProofFor: deliveryProofRef.current }
+        : undefined;
+      await saveActiveMission(accountId, next, offer, meta);
+    },
+    [session?.accountId]
+  );
 
   const liveCoords = coords ?? {
     lat: bootstrapCoords.lat,
@@ -364,21 +492,20 @@ export function CourierSessionProvider({
     const local = await loadCourierTrips(id);
     try {
       const remote = await fetchCourierOrdersHistory();
+      if (accountRef.current !== id) return;
       setServerActiveTrips(remote.active);
-      const byId = new Map<string, LocalTrip>();
-      for (const trip of local) byId.set(trip.id, trip);
-      for (const trip of remote.history) byId.set(trip.id, trip);
-      setTrips(
-        [...byId.values()].sort(
-          (a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt)
-        )
-      );
+      // One row per order: the phone keys a trip by mission, the server by
+      // order, and the same delivery used to show twice.
+      setTrips(mergeTrips(local, remote.history));
     } catch {
-      setTrips(local);
+      if (accountRef.current !== id) return;
+      setTrips(mergeTrips(local, []));
     }
   }, [session?.accountId]);
 
   const refreshAll = useCallback(async () => {
+    // A pull-to-refresh starts from a clean slate: drop a stale dispatch note.
+    setDispatchHint("");
     await Promise.all([
       refreshKyc(),
       refreshWallet(),
@@ -389,33 +516,47 @@ export function CourierSessionProvider({
 
   const archiveMission = useCallback(
     async (next: Mission, status: LocalTrip["status"]) => {
+      // The same end can be reported twice (status reply, poll, push).
+      if (archivedMissionId.current === next.id) return;
+      archivedMissionId.current = next.id;
       const accountId = session?.accountId;
-      if (!accountId) return;
       const offer = offerRef.current;
-      const list = await saveCourierTrip(accountId, {
-        id: next.id,
-        missionId: next.id,
-        orderIds: next.order_ids ?? offer?.orderIds ?? [],
-        restaurantName:
-          offer?.pickupName || navigation?.address || "Course",
-        address: offer?.dropoffAddress || navigation?.address || "",
-        fare: offer?.fare,
-        tip: offer?.tip,
-        collected:
-          offer?.paymentMethod === "cash"
-            ? offer?.fare
-            : undefined,
-        paymentMethod: offer?.paymentMethod,
-        status: status === "active" ? "cancelled" : status,
-        endedAt: new Date().toISOString(),
-      });
-      setTrips(list);
+      const navAddress = navigation?.address;
+      // Free the courier first: a storage error below must not leave a
+      // finished mission on screen.
       setMission(null);
       missionRef.current = null;
       setNavigation(null);
+      setNavigationError(null);
       setRoutePlan(null);
       setIncomingOffer(null);
+      offerRef.current = null;
       setClientAbsentUntil(null);
+      setDeliveryProofFor(null);
+      deliveryProofRef.current = null;
+      navGoneStrikes.current = 0;
+      if (!accountId || accountRef.current !== accountId) return;
+      try {
+        const list = await saveCourierTrip(accountId, {
+          id: next.id,
+          missionId: next.id,
+          orderIds: next.order_ids ?? offer?.orderIds ?? [],
+          restaurantName: offer?.pickupName || navAddress || "Course",
+          address: offer?.dropoffAddress || navAddress || "",
+          fare: offer?.fare,
+          tip: offer?.tip,
+          collected:
+            offer?.paymentMethod === "cash" && status === "completed"
+              ? offer?.fare
+              : undefined,
+          paymentMethod: offer?.paymentMethod,
+          status: status === "active" ? "cancelled" : status,
+          endedAt: new Date().toISOString(),
+        });
+        if (accountRef.current === accountId) setTrips(list);
+      } catch (err) {
+        logDev("courier-session.archive", err);
+      }
       await clearActiveMission(accountId);
       void refreshWallet();
       void refreshTrips();
@@ -426,16 +567,16 @@ export function CourierSessionProvider({
   const leaveMissionForCancellation = useCallback(
     async (reason?: string) => {
       const current = missionRef.current;
-      if (current) {
-        await archiveMission(current, "cancelled");
-      } else {
+      // Already left (the poll, a push and a status reply can all report the
+      // same cancellation): one alert is enough.
+      if (!current) {
         setIncomingOffer(null);
-        setMission(null);
-        missionRef.current = null;
+        return;
       }
+      await archiveMission(current, "cancelled");
       Alert.alert(
         "Course annulée",
-        reason || "La course a été annulée. Tu es de nouveau disponible."
+        reason || "La course a été annulée. Vous êtes de nouveau disponible."
       );
       const path = pathnameRef.current;
       if (
@@ -450,13 +591,13 @@ export function CourierSessionProvider({
   );
 
   const refreshNavigation = useCallback(
-    async (to?: "restaurant" | "client") => {
+    async (to?: "restaurant" | "client"): Promise<NavigationPoint | null> => {
       const current = missionRef.current;
-      if (!current?.id) return;
+      if (!current?.id) return null;
       if (isLocalTestMission(current)) {
         const target = to ?? "restaurant";
         const offer = offerRef.current;
-        setNavigation({
+        const localNav: NavigationPoint = {
           mission_id: current.id,
           order_id: current.order_ids?.[0],
           target,
@@ -468,21 +609,71 @@ export function CourierSessionProvider({
               : offer?.pickupAddress ||
                 offer?.pickupName ||
                 "Restaurant · test",
-        });
-        return;
+        };
+        setNavigation(localNav);
+        return localNav;
       }
-      const [nav, plan] = await Promise.all([
-        getMissionNavigation(current.id, to).catch(() => null),
+      const target = to ?? "restaurant";
+      const [navResult, plan] = await Promise.all([
+        getMissionNavigation(current.id, to).then(
+          (value) => ({ ok: true as const, value }),
+          (error: unknown) => ({ ok: false as const, error })
+        ),
         getMissionRoutePlan(current.id).catch(() => null),
       ]);
-      if (nav) setNavigation(nav);
       if (plan) setRoutePlan(plan);
+      // The mission may have ended while the request was in flight.
+      if (missionRef.current?.id !== current.id) return null;
+      if (navResult.ok) {
+        navGoneStrikes.current = 0;
+        setNavigation(navResult.value);
+        // A destination without a usable route is not a success for guidance.
+        setNavigationError(
+          navResult.value.route
+            ? null
+            : {
+                code: "route_missing",
+                message: "Itinéraire indisponible pour le moment.",
+                retriable: true,
+              }
+        );
+        return navResult.value;
+      }
+      const failure = navResult.error;
+      if (failure instanceof ApiError) {
+        const status = failure.problem.status;
+        // 409: finished or cancelled (navigation contract). 403/404: no
+        // longer this courier's mission; confirmed by a second answer so one
+        // odd reply right after an accept does not end a live mission.
+        if (status === 409 || status === 403 || status === 404) {
+          navGoneStrikes.current += 1;
+          if (status === 409 || navGoneStrikes.current >= 2) {
+            void leaveMissionForCancellation(
+              status === 409
+                ? "Cette course est terminée ou annulée. Vous êtes de nouveau disponible."
+                : "Cette course ne vous est plus attribuée."
+            );
+            return null;
+          }
+        }
+      }
+      setNavigationError(describeNavigationError(failure));
+      // Keep the last good route only when it still points at the same stop.
+      // The backend sends no straight-line fallback and we do not invent one.
+      setNavigation((previous) =>
+        previous && previous.target === target ? previous : null
+      );
+      return null;
     },
-    []
+    [leaveMissionForCancellation]
   );
 
   const presentOffer = useCallback((offer: IncomingOffer) => {
     if (hasActiveMission(missionRef.current)) return;
+    // An accept in flight decides; a replayed or late push must not show an
+    // offer that has already run out.
+    if (acceptInFlight.current) return;
+    if (offer.expiresAt && Date.parse(offer.expiresAt) <= Date.now()) return;
     setIncomingOffer(offer);
     // TTS is owned by offer.tsx to avoid double-speak.
     const path = pathnameRef.current;
@@ -502,15 +693,36 @@ export function CourierSessionProvider({
   const handlePush = useCallback(
     (
       data: Record<string, unknown> | null,
-      notice?: { title?: string | null; body?: string | null }
+      notice?: { title?: string | null; body?: string | null },
+      opts?: { tapped?: boolean }
     ) => {
       if (!onlineRef.current && !(__DEV__ && isCourierApp)) return;
       const classified = classifyCourierPush(data);
+      if (classified.kind === "message") {
+        // Only a tap opens the chat; `navigate` reuses it if it is already open.
+        if (shouldOpenChat(classified, opts?.tapped === true, missionRef.current)) {
+          router.navigate("/(courier)/chat");
+        }
+        return;
+      }
       if (classified.kind === "offer" && classified.offer) {
         presentOffer(classified.offer);
         return;
       }
       if (classified.kind === "offer_gone") {
+        const live = missionRef.current;
+        if (hasActiveMission(live)) {
+          // The wave of an accepted offer closes (expired, taken) once the
+          // mission exists: that says nothing about the mission. A
+          // cancellation is checked with the server, which answers 409 when
+          // the mission is really over.
+          if (classified.goneReason === "cancelled" && live) {
+            void refreshNavigation(
+              pickupStatuses(live.status) ? "restaurant" : "client"
+            );
+          }
+          return;
+        }
         if (
           classified.offerId &&
           offerRef.current &&
@@ -518,12 +730,7 @@ export function CourierSessionProvider({
         ) {
           return;
         }
-        if (missionRef.current) {
-          void leaveMissionForCancellation(
-            "Cette course n’est plus disponible."
-          );
-          return;
-        }
+        if (acceptInFlight.current) return;
         setIncomingOffer(null);
         return;
       }
@@ -544,7 +751,7 @@ export function CourierSessionProvider({
         if (notice?.title || notice?.body) {
           Alert.alert(
             notice.title || "Repos",
-            notice.body || "Ton classement n’est pas affecté."
+            notice.body || "Votre classement n’est pas affecté."
           );
         }
         return;
@@ -556,14 +763,18 @@ export function CourierSessionProvider({
         );
       }
     },
-    [
-      leaveMissionForCancellation,
-      presentOffer,
-      refreshKyc,
-      refreshNavigation,
-      refreshWallet,
-    ]
+    [presentOffer, refreshKyc, refreshNavigation, refreshWallet]
   );
+  const leaveRef = useRef(leaveMissionForCancellation);
+  leaveRef.current = leaveMissionForCancellation;
+  const archiveRef = useRef(archiveMission);
+  archiveRef.current = archiveMission;
+  const refreshNavRef = useRef(refreshNavigation);
+  refreshNavRef.current = refreshNavigation;
+  const handlePushRef = useRef(handlePush);
+  handlePushRef.current = handlePush;
+  const presentOfferRef = useRef(presentOffer);
+  presentOfferRef.current = presentOffer;
 
   useEffect(() => {
     if (!mission || !isLocalTestMission(mission)) return;
@@ -581,20 +792,94 @@ export function CourierSessionProvider({
     if (session?.role !== "courier") return;
     void refreshAll();
     if (!session.accountId) return;
-    void loadShiftOpen(session.accountId).then((started) => {
-      if (!started) return;
+    const restoringFor = session.accountId;
+    const resumeShift = (startedAt: number) => {
+      if (accountRef.current !== restoringFor) return;
       setOnline(true);
-      setShiftStartedAt(started);
-      void startCourierBackgroundLocation().catch(() => {});
+      shiftStartedAtRef.current = startedAt;
+      setShiftStartedAt(startedAt);
+      void startCourierBackgroundLocation().catch((err) => logDev("courier-session", err));
+    };
+    // The phone resumed from its own storage; the server may have closed the
+    // shift meanwhile (positions stopped). Ask it, and only go offline on a
+    // clear "no shift" answer with no mission running. A failed request, an
+    // older backend or a shift that changed meanwhile keep the local state.
+    const reconcileWithServer = async (startedAt: number) => {
+      let server: Awaited<ReturnType<typeof getCourierShift>>;
+      try {
+        server = await getCourierShift();
+      } catch (err) {
+        logDev("courier-session", err);
+        return;
+      }
+      const stillSame = () =>
+        accountRef.current === restoringFor &&
+        shiftStartedAtRef.current === startedAt;
+      if (!stillSame()) return;
+      let missionRunning = hasActiveMission(missionRef.current);
+      if (!missionRunning && server === null) {
+        const local = await loadActiveMission(restoringFor).catch(() => null);
+        missionRunning = !!local && !terminalMission(local.mission.status);
+      }
+      if (!stillSame()) return;
+      const verdict = shiftReconcileVerdict({
+        server,
+        missionRunning,
+        localTestMode: __DEV__ && isCourierApp,
+      });
+      if (verdict === "keep") return;
+      onlineRef.current = false;
+      shiftStartedAtRef.current = null;
+      setOnline(false);
+      setShiftStartedAt(null);
+      setIncomingOffer(null);
+      await stopCourierBackgroundLocation().catch((err) => logDev("courier-session", err));
+      await clearShiftOpen(restoringFor).catch((err) => logDev("courier-session", err));
+    };
+    void loadShiftForRestore(restoringFor).then(async (restore) => {
+      if (restore.kind === "none") return;
+      if (restore.kind === "resume") {
+        resumeShift(restore.startedAt);
+        void reconcileWithServer(restore.startedAt);
+        return;
+      }
+      // The app was silent for too long: the courier is offline, not online
+      // since yesterday. A mission still running keeps the phone working.
+      const local = await loadActiveMission(restoringFor).catch(() => null);
+      if (local && !terminalMission(local.mission.status)) {
+        resumeShift(restore.startedAt);
+        return;
+      }
+      await stopCourierBackgroundLocation();
+      await clearShiftOpen(restoringFor).catch((err) => logDev("courier-session", err));
+      await closeCourierShift().catch((err) => logDev("courier-session", err));
     });
-    void loadActiveMission(session.accountId).then(async (stored) => {
-      if (!stored) return;
+    void loadActiveMission(restoringFor).then(async (local) => {
+      if (accountRef.current !== restoringFor) return;
+      let stored = local;
+      if (!stored) {
+        // Nothing on the phone (reinstall, cleared storage): ask the server
+        // whether a mission is still running for this courier.
+        const remote = await getActiveCourierMission().catch((err) => {
+          logDev("courier-session", err);
+          return undefined;
+        });
+        if (!remote || accountRef.current !== restoringFor) return;
+        stored = { mission: remote, offer: null };
+        void saveActiveMission(restoringFor, remote, null);
+      }
+      // Never resurrect a mission the courier has finished or left meanwhile.
+      if (archivedMissionId.current === stored.mission.id) return;
+      if (missionRef.current) return;
       setMission(stored.mission);
       missionRef.current = stored.mission;
       if (stored.offer) {
         setIncomingOffer(stored.offer);
         offerRef.current = stored.offer;
       }
+      const proofFor = stored.meta?.deliveryProofFor ?? null;
+      deliveryProofRef.current = proofFor;
+      setDeliveryProofFor(proofFor);
       if (terminalMission(stored.mission.status)) return;
       if (__DEV__ && isLocalTestMission(stored.mission)) {
         console.warn(
@@ -629,52 +914,61 @@ export function CourierSessionProvider({
   useEffect(() => {
     if (session?.role !== "courier") return;
     ensureNotificationHandler();
+    // Listeners go through refs: they are registered once per role, not again
+    // each time a callback changes (which also replayed the launch tap).
+    const handleResponse = (n: Notifications.NotificationResponse) => {
+      const id = n.notification.request.identifier;
+      if (id) {
+        if (handledResponseIds.current.has(id)) return;
+        handledResponseIds.current.add(id);
+      }
+      handlePushRef.current(
+        notificationData(n.notification.request.content),
+        {
+          title: n.notification.request.content.title,
+          body: n.notification.request.content.body,
+        },
+        { tapped: true }
+      );
+      // Push may be incomplete — immediately re-check the offers inbox.
+      if (onlineRef.current && !hasActiveMission(missionRef.current)) {
+        void listCourierOffers()
+          .then((page) => {
+            const now = Date.now();
+            const next = (page.items ?? [])
+              .map((item) =>
+                offerFromPushData(item as unknown as Record<string, unknown>)
+              )
+              .find((offer) => {
+                if (!offer) return false;
+                if (!offer.expiresAt) return true;
+                return Date.parse(offer.expiresAt) > now;
+              });
+            if (next) presentOfferRef.current(next);
+          })
+          .catch((err) => logDev("courier-session", err));
+      }
+    };
     const received = Notifications.addNotificationReceivedListener((n) => {
-      handlePush(notificationData(n.request.content), {
+      handlePushRef.current(notificationData(n.request.content), {
         title: n.request.content.title,
         body: n.request.content.body,
       });
     });
-    const response = Notifications.addNotificationResponseReceivedListener(
-      (n) => {
-        handlePush(notificationData(n.notification.request.content), {
-          title: n.notification.request.content.title,
-          body: n.notification.request.content.body,
-        });
-        // Push may be incomplete — immediately re-check the offers inbox.
-        if (onlineRef.current && !missionRef.current) {
-          void listCourierOffers()
-            .then((page) => {
-              const now = Date.now();
-              const next = (page.items ?? [])
-                .map((item) =>
-                  offerFromPushData(
-                    item as unknown as Record<string, unknown>
-                  )
-                )
-                .find((offer) => {
-                  if (!offer) return false;
-                  if (!offer.expiresAt) return true;
-                  return Date.parse(offer.expiresAt) > now;
-                });
-              if (next) presentOffer(next);
-            })
-            .catch(() => {});
-        }
-      }
-    );
+    const response =
+      Notifications.addNotificationResponseReceivedListener(handleResponse);
+    // The tap that opened the app: handled once, through the same dedupe as
+    // the listener (both can deliver it).
     void Notifications.getLastNotificationResponseAsync()
       .then((last) => {
-        if (last) {
-          handlePush(notificationData(last.notification.request.content));
-        }
+        if (last) handleResponse(last);
       })
-      .catch(() => {});
+      .catch((err) => logDev("courier-session", err));
     return () => {
       received.remove();
       response.remove();
     };
-  }, [handlePush, presentOffer, session?.role]);
+  }, [session?.role]);
 
   useEffect(() => {
     if (session?.role !== "courier" || !__DEV__) {
@@ -729,6 +1023,8 @@ export function CourierSessionProvider({
 
     const pollOffers = async () => {
       if (missionRef.current) return;
+      // The poll is a fallback for push: nothing to ask while off screen.
+      if (AppState.currentState !== "active") return;
       try {
         const page = await listCourierOffers();
         if (cancelled) return;
@@ -771,38 +1067,115 @@ export function CourierSessionProvider({
     };
   }, [online, presentOffer, session?.role]);
 
-  // Detect client cancellation while on a live mission.
+  // Detect the end of a live mission decided elsewhere (client cancellation,
+  // failure, completion by operations), on a timer and on return to the app.
   useEffect(() => {
     if (!mission || isLocalTestMission(mission) || session?.role !== "courier") {
       return;
     }
+    if (!hasActiveMission(mission)) return;
     let cancelled = false;
+    let busy = false;
+    let orderReadable = true;
+    let ticks = 0;
+    let goneStrikes = 0;
+    const missionId = mission.id;
     const orderId = mission.order_ids?.[0];
-    if (!orderId) return;
+
+    const probeNavigation = () => {
+      const live = missionRef.current;
+      if (!live || live.id !== missionId) return Promise.resolve(null);
+      return refreshNavRef.current(
+        pickupStatuses(live.status) ? "restaurant" : "client"
+      );
+    };
+
+    // Is the mission still the courier's? The active-mission route answers
+    // that without computing a route, which the navigation does on every call.
+    const probeAlive = async () => {
+      let verdict;
+      try {
+        verdict = missionAliveVerdict(await getActiveCourierMission(), missionId);
+      } catch (err) {
+        logDev("courier-session.alive", err);
+        return;
+      }
+      if (cancelled || missionRef.current?.id !== missionId) return;
+      if (verdict === "unknown") {
+        // Backend without the route: ask the navigation, as before.
+        await probeNavigation();
+        return;
+      }
+      if (verdict === "alive") {
+        goneStrikes = 0;
+        return;
+      }
+      // Two answers in a row: one odd reply right after an accept must not
+      // end a live mission.
+      goneStrikes += 1;
+      if (goneStrikes >= 2) {
+        await leaveRef.current(
+          "Cette course est terminée ou annulée. Vous êtes de nouveau disponible."
+        );
+      }
+    };
 
     const tick = async () => {
+      if (busy || cancelled) return;
+      // Off screen the push tells us, and coming back runs a tick at once.
+      if (AppState.currentState !== "active") return;
+      busy = true;
       try {
+        if (!orderId || !orderReadable) {
+          // About every 30 s, and at once while a "gone" answer is unconfirmed.
+          if (ticks++ % 4 === 0 || goneStrikes > 0) await probeAlive();
+          return;
+        }
         const order = await getOrder(orderId);
-        if (cancelled) return;
+        if (cancelled || missionRef.current?.id !== missionId) return;
         if (order.status === "CANCELLED" || order.status === "DELIVERY_FAILED") {
-          await leaveMissionForCancellation(
+          await leaveRef.current(
             order.status === "CANCELLED"
               ? "Le client a annulé la commande."
               : "La livraison a échoué."
           );
+        } else if (order.status === "DELIVERED") {
+          const live = missionRef.current;
+          if (live) {
+            await archiveRef.current({ ...live, status: "completed" }, "completed");
+            if (/\/(pickup|dropoff|offer)/.test(pathnameRef.current)) {
+              router.replace("/(courier)/home");
+            }
+          }
         }
-      } catch {
-        // ignore transient errors
+      } catch (err) {
+        // The order detail may be reserved to the customer: watch the
+        // mission through its navigation instead. Other errors are transient.
+        if (
+          err instanceof ApiError &&
+          (err.problem.status === 403 || err.problem.status === 404)
+        ) {
+          orderReadable = false;
+          ticks = 0;
+        }
+      } finally {
+        busy = false;
       }
     };
 
     void tick();
     const timer = setInterval(() => void tick(), 8_000);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void tick();
+    });
     return () => {
       cancelled = true;
       clearInterval(timer);
+      sub.remove();
     };
-  }, [leaveMissionForCancellation, mission, session?.role]);
+    // Re-arm per mission, not per status change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mission?.id, session?.role]);
 
   const applyMapFix = useCallback((pos: Location.LocationObject) => {
     const now = Date.now();
@@ -822,6 +1195,9 @@ export function CourierSessionProvider({
       lng: candidate.lng,
       heading: candidate.heading ?? undefined,
       ts: candidate.ts,
+      accuracy: candidate.accuracy ?? undefined,
+      speed:
+        candidate.speed != null && candidate.speed >= 0 ? candidate.speed : undefined,
     };
     coordsRef.current = next;
     setCoords(next);
@@ -931,7 +1307,7 @@ export function CourierSessionProvider({
         if (!cancelled && status !== "granted") {
           Alert.alert(
             "GPS requis",
-            "Active la localisation pour recevoir des courses et naviguer.",
+            "Activez la localisation pour recevoir des courses et naviguer.",
             [
               { text: "Plus tard", style: "cancel" },
               {
@@ -1024,7 +1400,7 @@ export function CourierSessionProvider({
             await persistKyc("validated");
           }
         }
-        void startCourierBackgroundLocation().catch(() => {});
+        void startCourierBackgroundLocation().catch((err) => logDev("courier-session", err));
         if (__DEV__ && isCourierApp) {
           try {
             await sendCourierPings([
@@ -1051,6 +1427,14 @@ export function CourierSessionProvider({
   );
 
   const goOffline = useCallback(async () => {
+    if (hasActiveMission(missionRef.current)) {
+      throw new ApiError({
+        status: 409,
+        code: "mission_active",
+        userMessage: "Terminez la course en cours avant de passer hors ligne.",
+        raw: {},
+      });
+    }
     setShiftBusy(true);
     try {
       try {
@@ -1073,12 +1457,26 @@ export function CourierSessionProvider({
     }
   }, [session?.accountId]);
 
+  // Proof of life while online. It keeps ticking in the background as long as
+  // the app runs, and stops with the app: a reopen soon after a kill resumes
+  // the shift, a reopen hours later starts offline.
+  useEffect(() => {
+    const accountId = session?.accountId;
+    if (!online || session?.role !== "courier" || !accountId) return;
+    void touchShiftSeen(accountId);
+    const timer = setInterval(
+      () => void touchShiftSeen(accountId),
+      SHIFT_HEARTBEAT_MS
+    );
+    return () => clearInterval(timer);
+  }, [online, session?.accountId, session?.role]);
+
   useEffect(() => {
     if (!online || session?.role !== "courier") return;
     const timer = setInterval(() => {
       void getCourierRest()
         .then(setRest)
-        .catch(() => {});
+        .catch((err) => logDev("courier-session", err));
     }, 30_000);
     return () => clearInterval(timer);
   }, [online, session?.role]);
@@ -1100,9 +1498,8 @@ export function CourierSessionProvider({
         setIncomingOffer(offer);
         offerRef.current = offer;
       }
-      if (session?.accountId) {
-        await saveActiveMission(session.accountId, next, offer);
-      }
+      archivedMissionId.current = null;
+      await persistMission(next, offer ?? offerRef.current);
       if (isLocalTestMission(next)) {
         publishMissionProgress(next, offer ?? offerRef.current);
       }
@@ -1113,11 +1510,13 @@ export function CourierSessionProvider({
       }
       router.replace(resolveCourierRoute(next));
     },
-    [refreshNavigation, session?.accountId]
+    [persistMission, refreshNavigation]
   );
 
   const claimAvailableOrder = useCallback(
     async (order: RestaurantOrder) => {
+      if (acceptInFlight.current || hasActiveMission(missionRef.current)) return;
+      acceptInFlight.current = true;
       setActionBusy(true);
       setDispatchHint("");
       try {
@@ -1140,6 +1539,7 @@ export function CourierSessionProvider({
           // assign is often ops-only — try an offer wave next
         }
 
+        let waveFailure: unknown = null;
         try {
           const wave = await dispatchUntilOffered(order.id);
           const picked = wave.offers[0];
@@ -1149,7 +1549,12 @@ export function CourierSessionProvider({
             Object.assign(offer, payFields(order));
             setIncomingOffer(offer);
             offerRef.current = offer;
-            const raw = await respondToOffer(picked.id, true);
+            const raw = await runIntent(
+              intents,
+              `accept:${picked.id}`,
+              null,
+              ({ key }) => respondToOffer(picked.id, true, undefined, key)
+            );
             const next =
               missionFromUnknown(raw, {
                 id: picked.mission_id ?? wave.mission_id,
@@ -1186,19 +1591,41 @@ export function CourierSessionProvider({
             return;
           }
           setDispatchHint(summarizeDispatch(wave));
-        } catch {
-          // last resort below
+        } catch (err) {
+          waveFailure = err;
+          logDev("courier-session", err);
+          // The offer shown for this claim is gone (taken, expired, refused).
+          if (!hasActiveMission(missionRef.current)) {
+            setIncomingOffer(null);
+            offerRef.current = null;
+          }
         }
 
-        if (__DEV__) {
-          console.warn(
-            "[courier] Falling back to local TEST-* mission — API path unavailable. Not used in production-courier builds."
-          );
+        if (!__DEV__) {
+          // A release build never invents a mission. Either the dispatch
+          // answered without an offer (the hint says why) or it failed and
+          // the courier is told so.
+          if (waveFailure) {
+            throw waveFailure instanceof ApiError
+              ? waveFailure
+              : new ApiError({
+                  status: 0,
+                  code: "dispatch_unavailable",
+                  userMessage:
+                    "Impossible de prendre cette commande pour le moment. Réessayez.",
+                  raw: {},
+                });
+          }
+          return;
         }
+
+        console.warn(
+          "[courier] Falling back to local TEST-* mission — API path unavailable. Development builds only."
+        );
         const resto = restaurants.find((item) => item.id === order.restaurant_id);
         await attachMission(
           {
-            id: `TEST-${order.id}`,
+            id: localTestMissionId(order.id),
             status: "assigned",
             order_ids: [order.id],
           },
@@ -1212,10 +1639,11 @@ export function CourierSessionProvider({
           }
         );
       } finally {
+        acceptInFlight.current = false;
         setActionBusy(false);
       }
     },
-    [attachMission, restaurants]
+    [attachMission, intents, restaurants]
   );
 
   const acceptOffer = useCallback(async () => {
@@ -1228,9 +1656,14 @@ export function CourierSessionProvider({
         raw: {},
       });
     }
+    // A second tap, or the countdown, while the first accept is in flight.
+    if (acceptInFlight.current) return;
+    acceptInFlight.current = true;
     setActionBusy(true);
     try {
-      const raw = await respondToOffer(offer.id, true);
+      const raw = await runIntent(intents, `accept:${offer.id}`, null, ({ key }) =>
+        respondToOffer(offer.id, true, undefined, key)
+      );
       if (
         raw &&
         typeof raw === "object" &&
@@ -1267,11 +1700,10 @@ export function CourierSessionProvider({
       }
       // Keep offer labels for pickup/dropoff UI; do not clear before navigation
       // (avoids offer.tsx racing back to home).
+      archivedMissionId.current = null;
       setMission(next);
       missionRef.current = next;
-      if (session?.accountId) {
-        await saveActiveMission(session.accountId, next, offer);
-      }
+      await persistMission(next, offer);
       await refreshNavigation("restaurant");
       router.replace(resolveCourierRoute(next));
     } catch (err) {
@@ -1285,16 +1717,20 @@ export function CourierSessionProvider({
             err.problem.userMessage || "Cette course n’est plus disponible.";
         } else if (code === "invalid_decision") {
           err.problem.userMessage =
-            "Impossible d’enregistrer ta décision. Réessaie.";
+            "Impossible d’enregistrer votre décision. Réessayez.";
         }
       }
       throw err;
     } finally {
+      acceptInFlight.current = false;
       setActionBusy(false);
     }
-  }, [refreshNavigation, session?.accountId]);
+  }, [intents, persistMission, refreshNavigation]);
 
   const refuseOffer = useCallback(async (reason?: string) => {
+    // The countdown can run out while the courier's accept is in flight: the
+    // accept decides, never a refusal sent behind it.
+    if (acceptInFlight.current || hasActiveMission(missionRef.current)) return;
     const offer = offerRef.current;
     setIncomingOffer(null);
     if (!offer) return;
@@ -1306,13 +1742,40 @@ export function CourierSessionProvider({
   }, []);
 
   const dismissOffer = useCallback(() => {
+    if (hasActiveMission(missionRef.current)) return;
     setIncomingOffer(null);
   }, []);
+
+  /** Applies a mission snapshot from the server. Null once the mission ended. */
+  const applyMissionSnapshot = useCallback(
+    async (next: Mission): Promise<Mission | null> => {
+      if (next.status === "cancelled") {
+        await leaveMissionForCancellation(
+          "La course a été annulée. Vous êtes de nouveau disponible."
+        );
+        return null;
+      }
+      // A late response must not roll the mission back to an older step.
+      const latest = missionRef.current;
+      if (latest && latest.id === next.id && isStaleSnapshot(latest.status, next.status)) {
+        return latest;
+      }
+      setMission(next);
+      missionRef.current = next;
+      if (terminalMission(next.status)) {
+        await archiveMission(next, next.status === "completed" ? "completed" : "failed");
+        return next;
+      }
+      await persistMission(next);
+      return next;
+    },
+    [archiveMission, leaveMissionForCancellation, persistMission]
+  );
 
   const advanceMission = useCallback(
     async (
       status: MissionStatus,
-      extra?: { orderId?: string; reason?: string }
+      extra?: { orderId?: string; reason?: string; cashReceived?: number }
     ) => {
       const current = missionRef.current;
       if (!current) {
@@ -1323,19 +1786,24 @@ export function CourierSessionProvider({
           raw: {},
         });
       }
+      // Steps the server requires on the way (a departure that was never
+      // recorded, near_client before at_client). Never a skipped action, never
+      // a move back, nothing on a finished mission.
+      const path = requestPath(current.status, status);
+      if (!path) {
+        throw new ApiError({
+          status: 409,
+          code: "transition_forbidden",
+          userMessage: "Cette étape n’est pas encore possible.",
+          raw: { from: current.status, to: status },
+        });
+      }
       setActionBusy(true);
       try {
         if (isLocalTestMission(current)) {
           const next: Mission = { ...current, status };
           setMission(next);
           missionRef.current = next;
-          if (session?.accountId && !terminalMission(next.status)) {
-            await saveActiveMission(
-              session.accountId,
-              next,
-              offerRef.current
-            );
-          }
           if (terminalMission(next.status)) {
             await archiveMission(
               next,
@@ -1345,53 +1813,61 @@ export function CourierSessionProvider({
                   ? "cancelled"
                   : "failed"
             );
+          } else {
+            await persistMission(next);
           }
           await publishMissionProgress(next, offerRef.current);
           return next;
         }
-        const next = await updateMissionStatus(current.id, {
-          status,
-          order_id: extra?.orderId ?? primaryOrderId(),
-          reason: extra?.reason,
-          lat: liveCoords.lat,
-          lng: liveCoords.lng,
-        });
-        if (next.status === "cancelled") {
-          await leaveMissionForCancellation(
-            "La course a été annulée. Tu es de nouveau disponible."
+        let last: Mission = current;
+        for (const step of path) {
+          const live = missionRef.current;
+          if (!live || live.id !== current.id) return last;
+          if (live.status === step) {
+            last = live;
+            continue;
+          }
+          const body = {
+            status: step,
+            order_id: extra?.orderId ?? primaryOrderId(),
+            reason: step === status ? extra?.reason : undefined,
+            lat: liveCoords.lat,
+            lng: liveCoords.lng,
+            // Only on the closing step, and only when the order is paid in cash.
+            cash_received:
+              step === status && step === "completed"
+                ? extra?.cashReceived
+                : undefined,
+          };
+          // Same key and same body on a retry after a timeout: the server
+          // replays its answer instead of answering 409. The amount is part of
+          // the action: a corrected amount is a new request, not a replay.
+          const next = await runIntent(
+            intents,
+            `status:${current.id}:${step}${
+              body.cash_received !== undefined ? `:cash${body.cash_received}` : ""
+            }`,
+            body,
+            (intent) => updateMissionStatus(current.id, intent.body, intent.key)
           );
-          return next;
+          const applied = await applyMissionSnapshot(next);
+          if (!applied) return next;
+          last = applied;
+          if (terminalMission(applied.status)) return applied;
         }
-        setMission(next);
-        if (session?.accountId && !terminalMission(next.status)) {
-          await saveActiveMission(
-            session.accountId,
-            next,
-            offerRef.current
-          );
-        }
-        if (terminalMission(next.status)) {
-          await archiveMission(
-            next,
-            next.status === "completed"
-              ? "completed"
-              : next.status === "cancelled"
-                ? "cancelled"
-                : "failed"
-          );
-        }
-        return next;
+        return last;
       } finally {
         setActionBusy(false);
       }
     },
     [
+      applyMissionSnapshot,
       archiveMission,
-      leaveMissionForCancellation,
+      intents,
       liveCoords.lat,
       liveCoords.lng,
+      persistMission,
       primaryOrderId,
-      session?.accountId,
     ]
   );
 
@@ -1410,20 +1886,28 @@ export function CourierSessionProvider({
     }
   }, [routePlan?.next_stop]);
 
+  /**
+   * Completes the mission once the proof is accepted. The server allows
+   * `completed` only from `at_client`, so the missing steps are sent first.
+   * The mission is archived only when the server answers a terminal status.
+   */
   const finishDeliveredMission = useCallback(
-    async (orderId: string) => {
-      const current = missionRef.current;
-      if (!current) return;
-      const next = await updateMissionStatus(current.id, {
-        status: "completed",
-        order_id: orderId,
-        lat: liveCoords.lat,
-        lng: liveCoords.lng,
-      });
-      setMission(next);
-      await archiveMission(next, "completed");
+    async (orderId: string, cashReceived?: number) => {
+      if (!missionRef.current) return;
+      await advanceMission("completed", { orderId, cashReceived });
     },
-    [archiveMission, liveCoords.lat, liveCoords.lng]
+    [advanceMission]
+  );
+
+  /** Remembers, also across a kill, that this order's proof is accepted. */
+  const markDeliveryProof = useCallback(
+    async (proofFor: string) => {
+      deliveryProofRef.current = proofFor;
+      setDeliveryProofFor(proofFor);
+      const live = missionRef.current;
+      if (live) await persistMission(live);
+    },
+    [persistMission]
   );
 
   const submitPickupCode = useCallback(
@@ -1439,21 +1923,24 @@ export function CourierSessionProvider({
         });
       }
       if (isLocalTestMission(current)) return;
+      const clean = code.trim().toUpperCase();
       setActionBusy(true);
       try {
-        await submitPickupProof(orderId, {
-          mission_id: current.id,
-          code: code.trim().toUpperCase(),
-        });
+        await runIntent(
+          intents,
+          `pickup-proof:${current.id}:${orderId}:${clean}`,
+          { mission_id: current.id, code: clean },
+          (intent) => submitPickupProof(orderId, intent.body, intent.key)
+        );
       } finally {
         setActionBusy(false);
       }
     },
-    [primaryOrderId]
+    [intents, primaryOrderId]
   );
 
   const submitDeliveryCode = useCallback(
-    async (code: string) => {
+    async (code: string, cashReceived?: number) => {
       const current = missionRef.current;
       const orderId = primaryOrderId();
       if (!current || !orderId) {
@@ -1474,21 +1961,69 @@ export function CourierSessionProvider({
           await archiveMission(next, "completed");
           return;
         }
-        await submitDeliveryProof(orderId, {
-          mission_id: current.id,
-          kind: "code",
-          code: code.trim().toUpperCase(),
-          lat: liveCoords.lat,
-          lng: liveCoords.lng,
-          captured_at: new Date().toISOString(),
-        });
-        await finishDeliveredMission(orderId);
+        const proofFor = `${current.id}:${orderId}`;
+        // The client's code is consumed once: after an accepted proof, a
+        // failed completion is retried without sending the code again.
+        if (deliveryProofRef.current !== proofFor) {
+          const clean = code.trim().toUpperCase();
+          await runIntent(
+            intents,
+            `delivery-proof:${proofFor}:code:${clean}`,
+            {
+              mission_id: current.id,
+              kind: "code" as const,
+              code: clean,
+              lat: liveCoords.lat,
+              lng: liveCoords.lng,
+              captured_at: new Date().toISOString(),
+            },
+            (intent) => submitDeliveryProof(orderId, intent.body, intent.key)
+          );
+          await markDeliveryProof(proofFor);
+        }
+        await finishDeliveredMission(orderId, cashReceived);
       } finally {
         setActionBusy(false);
       }
     },
-    [finishDeliveredMission, liveCoords.lat, liveCoords.lng, primaryOrderId]
+    [
+      archiveMission,
+      finishDeliveredMission,
+      intents,
+      liveCoords.lat,
+      liveCoords.lng,
+      markDeliveryProof,
+      primaryOrderId,
+    ]
   );
+
+  const finishDelivery = useCallback(async (cashReceived?: number) => {
+    const current = missionRef.current;
+    const orderId = primaryOrderId();
+    if (!current || !orderId) return;
+    // The proof counts when this phone recorded it, or when the server says the
+    // code was already used (reinstall, another phone).
+    const serverVerified =
+      navigationRef.current?.order_id === orderId &&
+      navigationRef.current.handover?.verified === true;
+    if (
+      deliveryProofRef.current !== `${current.id}:${orderId}` &&
+      !serverVerified
+    ) {
+      throw new ApiError({
+        status: 409,
+        code: "delivery_code_required",
+        userMessage: "Validez d’abord le code ou la photo de remise.",
+        raw: {},
+      });
+    }
+    setActionBusy(true);
+    try {
+      await finishDeliveredMission(orderId, cashReceived);
+    } finally {
+      setActionBusy(false);
+    }
+  }, [finishDeliveredMission, primaryOrderId]);
 
   const submitDeliveryPhoto = useCallback(
     async (input: { fileUri: string; mimeType: string; fileName?: string }) => {
@@ -1506,27 +2041,48 @@ export function CourierSessionProvider({
         throw new ApiError({
           status: 400,
           code: "delivery_proof_invalid",
-          userMessage: "En test, confirme la remise avec le code client.",
+          userMessage: "En test, confirmez la remise avec le code client.",
           raw: {},
         });
       }
       setActionBusy(true);
       try {
-        const uploaded = await uploadDeliveryProofPhoto(orderId, input);
-        await submitDeliveryProof(orderId, {
-          mission_id: current.id,
-          kind: "photo",
-          photo_path: uploaded.ref,
-          lat: liveCoords.lat,
-          lng: liveCoords.lng,
-          captured_at: new Date().toISOString(),
-        });
+        const proofFor = `${current.id}:${orderId}`;
+        if (deliveryProofRef.current !== proofFor) {
+          const uploaded = await runIntent(
+            intents,
+            `delivery-photo:${proofFor}:${input.fileUri}`,
+            input,
+            (intent) => uploadDeliveryProofPhoto(orderId, intent.body, intent.key)
+          );
+          await runIntent(
+            intents,
+            `delivery-proof:${proofFor}:photo:${uploaded.ref}`,
+            {
+              mission_id: current.id,
+              kind: "photo" as const,
+              photo_path: uploaded.ref,
+              lat: liveCoords.lat,
+              lng: liveCoords.lng,
+              captured_at: new Date().toISOString(),
+            },
+            (intent) => submitDeliveryProof(orderId, intent.body, intent.key)
+          );
+          await markDeliveryProof(proofFor);
+        }
         await finishDeliveredMission(orderId);
       } finally {
         setActionBusy(false);
       }
     },
-    [finishDeliveredMission, liveCoords.lat, liveCoords.lng, primaryOrderId]
+    [
+      finishDeliveredMission,
+      intents,
+      liveCoords.lat,
+      liveCoords.lng,
+      markDeliveryProof,
+      primaryOrderId,
+    ]
   );
 
   const liftRest = useCallback(async () => {
@@ -1554,23 +2110,44 @@ export function CourierSessionProvider({
         raw: {},
       });
     }
-    if (!isLocalTestMission(missionRef.current)) {
-      await reportClientAbsent(orderId, "start");
+    if (absentInFlight.current) return;
+    absentInFlight.current = true;
+    try {
+      const live = missionRef.current;
+      // The timer starts at the customer's door: record the arrival first if
+      // the mission is still approaching (near_client).
+      if (live && live.status !== "at_client") {
+        await advanceMission("at_client", { orderId });
+      }
+      if (!isLocalTestMission(missionRef.current)) {
+        await runIntent(intents, `absent:${orderId}:start`, null, ({ key }) =>
+          reportClientAbsent(orderId, "start", undefined, key)
+        );
+      }
+      setClientAbsentUntil(Date.now() + CLIENT_ABSENT_MS);
+    } finally {
+      absentInFlight.current = false;
     }
-    setClientAbsentUntil(Date.now() + CLIENT_ABSENT_MS);
-  }, [primaryOrderId]);
+  }, [advanceMission, intents, primaryOrderId]);
 
   const failClientAbsent = useCallback(async () => {
     const orderId = primaryOrderId();
     const current = missionRef.current;
-    if (!orderId) return;
-    if (!isLocalTestMission(current)) {
-      await reportClientAbsent(orderId, "fail");
+    if (!orderId || absentInFlight.current) return;
+    absentInFlight.current = true;
+    try {
+      if (!isLocalTestMission(current)) {
+        await runIntent(intents, `absent:${orderId}:fail`, null, ({ key }) =>
+          reportClientAbsent(orderId, "fail", undefined, key)
+        );
+      }
+      if (current) {
+        await archiveMission({ ...current, status: "failed" }, "failed");
+      }
+    } finally {
+      absentInFlight.current = false;
     }
-    if (current) {
-      await archiveMission({ ...current, status: "failed" }, "failed");
-    }
-  }, [archiveMission, primaryOrderId]);
+  }, [archiveMission, intents, primaryOrderId]);
 
   const triggerSos = useCallback(
     async (kind: SafetyAlertKind = "incident", note?: string) => {
@@ -1589,10 +2166,31 @@ export function CourierSessionProvider({
 
   const declareRemittance = useCallback(
     async (amount: number) => {
-      await declareCashRemittance(amount, earnings?.currency || "XAF");
+      const balance = cash?.cash_balance;
+      if (
+        !Number.isSafeInteger(amount) ||
+        amount < 1 ||
+        (balance != null && amount > balance)
+      ) {
+        throw new ApiError({
+          status: 400,
+          code: "invalid_amount",
+          userMessage:
+            balance != null && amount > balance
+              ? "Le montant dépasse les espèces que vous détenez."
+              : "Saisissez un montant entier supérieur à 0.",
+          raw: {},
+        });
+      }
+      const currency = earnings?.currency || "XAF";
+      // A retry of the same declaration after a timeout reuses its key: the
+      // server must not record the cash twice.
+      await runIntent(intents, `remit:${currency}:${amount}`, null, ({ key }) =>
+        declareCashRemittance(amount, currency, key)
+      );
       await refreshWallet();
     },
-    [earnings?.currency, refreshWallet]
+    [cash?.cash_balance, earnings?.currency, intents, refreshWallet]
   );
 
   const openMaps = useCallback(() => {
@@ -1606,7 +2204,7 @@ export function CourierSessionProvider({
     }
     Alert.alert(
       "Navigation",
-      "Aucun point de destination pour le moment. Accepte une course pour ouvrir l’itinéraire."
+      "Aucun point de destination pour le moment. Acceptez une course pour ouvrir l’itinéraire."
     );
   }, [navigation]);
 
@@ -1627,12 +2225,18 @@ export function CourierSessionProvider({
       dispatchHint,
       mission,
       navigation,
+      navigationError,
       routePlan,
       coords: liveCoords,
+      liveFix: coords,
       trips,
       clientAbsentUntil,
       safetyAlert,
       actionBusy,
+      deliveryProofSent:
+        !!mission &&
+        !!deliveryProofFor &&
+        deliveryProofFor.startsWith(`${mission.id}:`),
       refreshAll,
       goOnline,
       goOffline,
@@ -1646,6 +2250,7 @@ export function CourierSessionProvider({
       refreshNavigation,
       submitPickupCode,
       submitDeliveryCode,
+      finishDelivery,
       submitDeliveryPhoto,
       liftRest,
       pauseRest,
@@ -1668,8 +2273,10 @@ export function CourierSessionProvider({
       clientAbsentUntil,
       completeActiveStop,
       declareRemittance,
+      deliveryProofFor,
       dismissOffer,
       earnings,
+      finishDelivery,
       rest,
       failClientAbsent,
       liftRest,
@@ -1681,8 +2288,10 @@ export function CourierSessionProvider({
       incomingOffer,
       kycStatus,
       liveCoords,
+      coords,
       mission,
       navigation,
+      navigationError,
       online,
       openMaps,
       primaryOrderId,

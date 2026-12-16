@@ -1,37 +1,39 @@
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
-  Pressable,
-  Text,
-  TextInput,
+  KeyboardAvoidingView,
+  Platform,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CourierMap } from "@/components/CourierMap";
-import { MapPinPointed, Send, Shield } from "@/components/icons";
+import { GuidanceBanner } from "@/components/map/GuidanceBanner";
+import { NavigationErrorBanner } from "@/components/map/NavigationErrorBanner";
+import { ContactActions } from "@/components/chat/ContactActions";
+import { AddressCard } from "@/components/courier/AddressCard";
+import {
+  HandoverPanel,
+  type HandoverSubmit,
+} from "@/components/courier/HandoverPanel";
+import { MissionSheet, MissionStepper } from "@/components/courier/MissionSheet";
+import { MissionSosButton } from "@/components/courier/MissionSosButton";
+import { NoticeCard } from "@/components/courier/NoticeCard";
+import { MapPinPointed } from "@/components/icons";
+import { Text } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
-import { OverlayBack } from "@/components/ui/OverlayBack";
 import { SwipeToConfirm } from "@/components/ui/SwipeToConfirm";
 import { getErrorMessage } from "@/context/AuthContext";
 import { useCourierPrefs } from "@/context/CourierPrefsContext";
 import { useCourierSession } from "@/context/CourierSessionContext";
 import { ApiError } from "@/lib/api/client";
+import { colors } from "@/lib/design/tokens";
+import { missionStatusLabel } from "@/lib/courier/missionLabel";
+import { formatDistance, formatDuration } from "@/lib/nav/format";
 import { useMissionBackGuard } from "@/lib/courier/useMissionBackGuard";
+import { useSpeedKmh } from "@/lib/map/useSpeed";
+import { useGuidance } from "@/lib/nav/useGuidance";
 import { stopNavSpeech } from "@/lib/navSpeech";
-
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function sanitizeCode(value: string) {
-  return value
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .split("")
-    .filter((ch) => CODE_ALPHABET.includes(ch))
-    .join("")
-    .slice(0, 4);
-}
 
 export default function CourierDropoff() {
   const insets = useSafeAreaInsets();
@@ -40,29 +42,51 @@ export default function CourierDropoff() {
     mission,
     incomingOffer,
     navigation,
+    navigationError,
+    liveFix,
     coords,
     actionBusy,
     clientAbsentUntil,
     advanceMission,
     refreshNavigation,
     submitDeliveryCode,
-    submitDeliveryPhoto,
+    deliveryProofSent,
+    finishDelivery,
     startClientAbsent,
     failClientAbsent,
     triggerSos,
     openMaps,
   } = useCourierSession();
-  const { confirmLeaveMission } = useMissionBackGuard(!!mission);
-  const [code, setCode] = useState("");
+  useMissionBackGuard(!!mission);
+  const guidanceTarget = navigation?.target ?? "client";
+  const guidance = useGuidance({
+    route: navigation?.route,
+    fix: liveFix,
+    legKey: `${mission?.id ?? ""}:${guidanceTarget}`,
+    requestReroute: async () =>
+      (await refreshNavigation(guidanceTarget === "client" ? "client" : "restaurant"))
+        ?.route ?? null,
+    speak: speakNav,
+  });
+  const speedKmh = useSpeedKmh(
+    liveFix && liveFix.ts != null
+      ? { lat: liveFix.lat, lng: liveFix.lng, ts: liveFix.ts, mps: liveFix.speed }
+      : null
+  );
+  const [handoverError, setHandoverError] = useState<string | null>(null);
   const [swipeKey, setSwipeKey] = useState(0);
   const [absentLeft, setAbsentLeft] = useState(0);
+  // True while this screen completes the delivery itself. The mission becomes
+  // null at that moment: the "no mission, go home" effect must not race the
+  // explicit redirect to the earnings screen.
+  const finishingRef = useRef(false);
 
   const address =
     incomingOffer?.dropoffAddress || navigation?.address || "Adresse client";
 
   useEffect(() => {
     if (!mission) {
-      router.replace("/(courier)/home");
+      if (!finishingRef.current) router.replace("/(courier)/home");
       return;
     }
     void refreshNavigation("client");
@@ -103,12 +127,12 @@ export default function CourierDropoff() {
       ) {
         Alert.alert(
           "Trop loin",
-          "Approche-toi à moins de 250 m du point de dépose, puis réessaie."
+          "Approchez-vous à moins de 250 m du point de dépose, puis réessayez."
         );
         return;
       }
       if (err instanceof ApiError && err.problem.code === "mission_modified") {
-        Alert.alert("Course mise à jour", "L’état a changé. Rouvre la course.");
+        Alert.alert("Course mise à jour", "L’état a changé. Rouvrez la course.");
         return;
       }
       const msg = getErrorMessage(err);
@@ -117,61 +141,49 @@ export default function CourierDropoff() {
         /network|internet|timeout|Failed to fetch|Network request failed/i.test(
           msg
         )
-          ? "Pas de connexion. Réessaie dès que le réseau revient."
+          ? "Pas de connexion. Réessayez dès que le réseau revient."
           : msg
       );
     }
   };
 
-  const confirmCode = async () => {
-    const next = sanitizeCode(code);
-    if (next.length !== 4) {
-      Alert.alert("Code", "Saisis le code à 4 caractères donné par le client.");
-      return;
-    }
+  // Une seule validation : le serveur vérifie le code, puis la course se
+  // clôt avec le montant reçu. Si le code est déjà accepté (coupure réseau
+  // entre les deux), on ne le renvoie pas : il ne sert qu'une fois.
+  const confirmHandover = async ({ code, cashReceived }: HandoverSubmit) => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    setHandoverError(null);
     try {
-      await submitDeliveryCode(next);
+      if (codeAccepted) {
+        await finishDelivery(cashReceived);
+      } else {
+        await submitDeliveryCode(code ?? "", cashReceived);
+      }
       router.replace("/(courier)/earnings");
     } catch (err) {
-      const codeName = err instanceof ApiError ? err.problem.code : "";
-      Alert.alert(
-        "Code refusé",
-        codeName === "proof_code_invalid"
+      finishingRef.current = false;
+      const name = err instanceof ApiError ? err.problem.code : "";
+      if (
+        name === "delivery_code_invalid" ||
+        name === "delivery_code_locked" ||
+        name === "delivery_code_required"
+      ) {
+        // Les essais restants changent : relire l'état de la remise.
+        void refreshNavigation("client");
+      }
+      setHandoverError(
+        name === "proof_code_invalid"
           ? "Le code doit faire 4 caractères."
-          : codeName === "delivery_code_invalid" ||
-              codeName === "delivery_code_required"
-            ? "Ce code n’est pas accepté. Demande au client celui affiché dans son app."
-            : getErrorMessage(err)
-      );
-    }
-  };
-
-  const confirmPhoto = async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert("Appareil photo", "Autorise l’appareil photo pour la preuve.");
-      return;
-    }
-    const shot = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.6,
-    });
-    if (shot.canceled || !shot.assets[0]) return;
-    const asset = shot.assets[0];
-    try {
-      await submitDeliveryPhoto({
-        fileUri: asset.uri,
-        mimeType: asset.mimeType || "image/jpeg",
-        fileName: asset.fileName || "preuve.jpg",
-      });
-      router.replace("/(courier)/earnings");
-    } catch (err) {
-      const codeName = err instanceof ApiError ? err.problem.code : "";
-      Alert.alert(
-        "Preuve non envoyée",
-        codeName === "delivery_proof_photo_invalid"
-          ? "Cette photo n’est pas rattachée à ton compte."
-          : getErrorMessage(err)
+          : name === "delivery_code_required"
+            ? "Ce code n’est pas accepté. Demandez au client celui affiché dans son application."
+            : name === "cash_insufficient" ||
+                name === "delivery_code_invalid" ||
+                name === "delivery_code_locked"
+              ? err instanceof ApiError
+                ? err.problem.userMessage
+                : getErrorMessage(err)
+              : getErrorMessage(err)
       );
     }
   };
@@ -187,7 +199,7 @@ export default function CourierDropoff() {
             await triggerSos("incident", "Alerte envoyée depuis la livraison");
             Alert.alert(
               "Alerte envoyée",
-              "Reste en sécurité. L’équipe opérationnelle est alertée."
+              "Restez en sécurité. L’équipe opérationnelle est alertée."
             );
           } catch (err) {
             Alert.alert("Erreur", getErrorMessage(err));
@@ -198,16 +210,17 @@ export default function CourierDropoff() {
   };
 
   const clientAbsent = () => {
-    if (mission?.status !== "at_client") {
+    // near_client is enough: the session records the arrival before the timer.
+    if (mission?.status !== "at_client" && mission?.status !== "near_client") {
       Alert.alert(
         "Pas encore",
-        "Signale d’abord ton arrivée chez le client (moins de 250 m)."
+        "Signalez d’abord votre arrivée chez le client (moins de 250 m)."
       );
       return;
     }
     Alert.alert(
       "Client absent",
-      "Un minuteur de 8 minutes démarre. Tu pourras ensuite déclarer l’échec.",
+      "Un minuteur de 8 minutes démarre. Vous pourrez ensuite déclarer l’échec.",
       [
         { text: "Annuler", style: "cancel" },
         {
@@ -237,9 +250,19 @@ export default function CourierDropoff() {
 
   const atClient =
     mission.status === "at_client" || mission.status === "near_client";
+  const codeAccepted =
+    deliveryProofSent || navigation?.handover?.verified === true;
+  const meta =
+    guidance && !guidance.arrived
+      ? `${formatDistance(guidance.remainingMeters)} · ${formatDuration(guidance.etaSeconds)}`
+      : "";
+  const absentRunning = !!clientAbsentUntil && absentLeft > 0;
 
   return (
-    <View className="flex-1 bg-night-bg">
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      className="flex-1 bg-night-bg"
+    >
       <View className="flex-1">
         <CourierMap
           courier={coords}
@@ -250,98 +273,87 @@ export default function CourierDropoff() {
               ? { lat: navigation.lat, lng: navigation.lng }
               : null
           }
+          routePath={navigation?.route?.path}
+          straightFallback={false}
+          navigationMode
           tone="dark"
           trailKey={mission.id}
           insets={{ top: insets.top + 70, bottom: 80 }}
         />
-        <OverlayBack tone="dark" onPress={confirmLeaveMission} />
-        <View
-          className="absolute right-5 flex-row items-center gap-2"
-          style={{ top: insets.top + 6 }}
-        >
-          <Pressable
-            onPress={sos}
-            className="h-10 w-10 items-center justify-center rounded-full bg-red-500/90 active:opacity-80"
-          >
-            <Shield size={18} color="#fff" />
-          </Pressable>
-          <Pressable
-            onPress={openMaps}
-            className="flex-row items-center gap-1.5 rounded-full bg-night-cardAlt/90 px-3.5 py-2 active:opacity-80"
-          >
-            <Send size={16} color="#F79256" />
-            <Text className="text-[16px] font-extrabold text-cloud">
-              Itinéraire
-            </Text>
-          </Pressable>
-        </View>
+        <MissionSosButton onPress={sos} top={insets.top + 4} />
+        {navigationError ? (
+          <NavigationErrorBanner
+            failure={navigationError}
+            top={insets.top + 58}
+            onRetry={() => void refreshNavigation("client")}
+          />
+        ) : guidance ? (
+          <GuidanceBanner update={guidance} top={insets.top + 58} speedKmh={speedKmh} />
+        ) : null}
       </View>
 
-      <View className="-mt-[26px] rounded-t-[28px] bg-night-cardAlt px-[22px] pb-9 pt-5">
-        <View className="mb-3.5 self-start rounded-full bg-night-wellBrand px-[11px] py-[5px]">
-          <Text className="text-[14px] font-extrabold tracking-wide text-amber">
-            ÉTAPE 2/2 · LIVRAISON
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-[13px]">
-          <View className="h-[52px] w-[52px] items-center justify-center rounded-full bg-brand">
-            <Text className="text-[19px] font-extrabold text-white">CL</Text>
-          </View>
-          <View className="flex-1">
-            <Text className="text-[18px] font-extrabold text-cloud">Client</Text>
-            <Text className="text-[15px] font-semibold text-cloud-muted">
-              {address}
-            </Text>
-          </View>
-        </View>
+      <MissionSheet>
+        <MissionStepper
+          step={2}
+          title="Livraison"
+          status={missionStatusLabel(mission.status)}
+        />
+        <AddressCard
+          icon={MapPinPointed}
+          kind="client"
+          name="Client"
+          address={address}
+          meta={meta}
+          onOpenMaps={openMaps}
+        />
 
-        <View className="my-4 flex-row items-start gap-2.5 rounded-2xl bg-night-card px-[15px] py-3.5">
-          <MapPinPointed size={20} color="#F79256" />
-          <Text className="flex-1 text-[16px] font-semibold leading-[1.4] text-cloud-muted">
-            {atClient
-              ? "Demande le code à 4 caractères au client, puis valide-le. Une photo seule ne clôture pas la course."
-              : "Approche-toi à moins de 250 m, puis glisse pour signaler ton arrivée — le code est alors envoyé au client."}
-          </Text>
+        <View className="mb-3">
+          <ContactActions
+            orderId={navigation?.order_id ?? mission.order_ids?.[0]}
+            tone="dark"
+            peerLabel="le client"
+            onOpenChat={() => router.push("/(courier)/chat")}
+          />
         </View>
 
         {!atClient ? (
-          <SwipeToConfirm
-            label="Glisser — Arrivé chez le client"
-            trackColor="#EE5A24"
-            trackBorderColor="#EE5A24"
-            thumbColor="rgba(255,255,255,0.22)"
-            textColor="#fff"
-            disabled={actionBusy}
-            resetKey={swipeKey}
-            onConfirm={arrived}
-          />
-        ) : (
-          <View className="gap-3">
-            <TextInput
-              value={code}
-              onChangeText={(v) => setCode(sanitizeCode(v))}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              maxLength={4}
-              placeholder="CODE"
-              placeholderTextColor="#7C7160"
-              className="h-[54px] rounded-2xl border border-night-border bg-night-card text-center text-[22px] font-extrabold tracking-[8px] text-cloud"
-            />
-            <Button
-              label="Valider le code et terminer"
-              variant="success"
-              loading={actionBusy}
-              disabled={actionBusy || code.length !== 4}
-              onPress={() => void confirmCode()}
-            />
-            <Button
-              label="Preuve photo à la place du code"
-              variant="nightOutline"
-              loading={actionBusy}
+          <>
+            {navigation?.notes ? (
+              <View className="mb-3">
+                <NoticeCard
+                  tone="neutral"
+                  title="Consignes du client"
+                  body={navigation.notes}
+                />
+              </View>
+            ) : null}
+            <Text className="mb-3 text-caption font-medium text-cloud-faint">
+              Approchez-vous à moins de 250 m, puis glissez pour signaler votre arrivée. Le code est alors envoyé au client.
+            </Text>
+            <SwipeToConfirm
+              label="Glissez : arrivé chez le client"
+              disabledLabel="Un instant…"
+              trackColor={colors.brand}
+              trackBorderColor={colors.brand}
+              thumbColor="rgba(255,255,255,0.22)"
+              textColor={colors.white}
               disabled={actionBusy}
-              onPress={() => void confirmPhoto()}
+              resetKey={swipeKey}
+              onConfirm={arrived}
             />
-          </View>
+          </>
+        ) : (
+          <HandoverPanel
+            orderId={navigation?.order_id ?? mission.order_ids?.[0]}
+            notes={navigation?.notes}
+            payment={navigation?.payment}
+            handover={navigation?.handover}
+            codeAccepted={codeAccepted}
+            busy={actionBusy}
+            error={handoverError}
+            onSubmit={(input) => void confirmHandover(input)}
+            onRefresh={() => void refreshNavigation("client")}
+          />
         )}
 
         <View className="mt-3 flex-row gap-2.5">
@@ -356,19 +368,19 @@ export default function CourierDropoff() {
           {clientAbsentUntil ? (
             <Button
               label={
-                absentLeft > 0
+                absentRunning
                   ? `Échec dans ${Math.ceil(absentLeft / 60)} min`
                   : "Déclarer l’échec"
               }
               variant="ghost"
               size="md"
               className="flex-1"
-              disabled={actionBusy || absentLeft > 0}
+              disabled={actionBusy || absentRunning}
               onPress={() => void failDelivery()}
             />
           ) : null}
         </View>
-      </View>
-    </View>
+      </MissionSheet>
+    </KeyboardAvoidingView>
   );
 }

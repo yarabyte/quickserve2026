@@ -42,7 +42,7 @@ export default function ResetConfirm() {
       return;
     }
     if (trimmedCode.length !== 6) {
-      setError("Saisis le code à 6 chiffres reçu par e-mail.");
+      setError("Saisissez le code à 6 chiffres reçu par e-mail.");
       return;
     }
     if (password.length < 12 || password.length > 128) {
@@ -124,7 +124,7 @@ export default function ResetConfirm() {
                   Mot de passe mis à jour
                 </Text>
                 <Text className="mb-5 px-2 text-[16px] leading-[1.4] text-white/75">
-                  Connecte-toi avec ton nouveau mot de passe.
+                  Connectez-vous avec votre nouveau mot de passe.
                 </Text>
                 <View className="rounded-[22px] bg-cream-card px-5 pb-6 pt-6">
                   <Button
@@ -141,7 +141,7 @@ export default function ResetConfirm() {
                 <Text className="mb-5 px-2 text-[16px] leading-[1.4] text-white/75">
                   Code envoyé à{" "}
                   <Text className="font-bold text-white">
-                    {email || "ton e-mail"}
+                    {email || "votre e-mail"}
                   </Text>
                 </Text>
 
