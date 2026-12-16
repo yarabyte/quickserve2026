@@ -139,7 +139,7 @@ Relevées pendant la chasse aux failles des parcours coursier, client et restaur
 
 **Coursier**
 
-1. **Mission active.** Aucun appel ne relit la mission en cours d'un coursier. Si l'app perd son stockage local (réinstallation), elle ne retrouve pas la course. Faut-il `GET /v1/courier/missions/active` ou équivalent ?
+1. **Mission active.** `GET /v1/courier/missions/active` existe côté serveur. L'app s'en sert pour retrouver la course après une réinstallation et, depuis le 16/12, pour vérifier toutes les 30 s environ que la course est encore la sienne (voir la section suivante).
 2. **Fin de course décidée ailleurs.** Le contrat réserve `GET /v1/orders/{id}` au client. L'app s'en sert pour voir une annulation ; si elle reçoit 403 ou 404, elle se rabat sur `GET /missions/{id}/navigation` (409 = terminée ou annulée) toutes les 30 s environ. Y a-t-il une notification coursier pour une mission annulée, et sous quel nom d'événement ?
 3. **`debug_code`.** L'app ne l'affiche plus qu'en développement. Le serveur de production doit-il encore le renvoyer ?
 
@@ -153,3 +153,22 @@ Relevées pendant la chasse aux failles des parcours coursier, client et restaur
 **Restaurant**
 
 8. **Motif de refus.** `POST /restaurants/{id}/orders/{id}/reject` attend-il `reason` en identifiant (`rupture`, `trop_occupe`, `ferme`, `autre`) ou en texte libre ? L'app envoie aujourd'hui le libellé.
+
+## Persistance après fermeture de l'app (16/12)
+
+Constats faits en lisant le code, sans appareil ni serveur réel. Ce qui suit décrit ce que l'app fait maintenant et ce qu'il reste à trancher côté serveur.
+
+**Ce que l'app fait maintenant**
+
+- **Sonde de course.** Quand `GET /v1/orders/{id}` est refusé au coursier, l'app interrogeait `GET /missions/{id}/navigation` toutes les 30 s environ, uniquement pour savoir si la course était finie. Cet appel recalcule l'itinéraire à chaque fois. Elle interroge maintenant `GET /v1/courier/missions/active` : `{"mission": null}` ou une autre mission, deux fois de suite, veut dire que la course n'est plus la sienne. Si la route répond 404 ou 405, elle revient à la navigation.
+- **Écran éteint.** Les interrogations (offres, état de la course, suivi de commande côté client, ETA) ne partent plus quand l'app n'est pas à l'écran. Un retour au premier plan relance un appel tout de suite. Les notifications restent le moyen de savoir quoi que ce soit hors de l'écran.
+- **Service du coursier.** Le téléphone écrit un signe de vie toutes les minutes tant qu'il est en ligne. À la réouverture, l'app reprend le service si ce signe date de moins de 30 minutes, ou si une course est encore en cours. Au-delà, elle se met hors ligne, coupe le GPS et ferme le service côté serveur (`POST /v1/courier/shift` avec `action: close`).
+- **GPS.** Le service de position Android s'arrête avec l'app (`killServiceOnDestroy`). La tâche d'arrière-plan s'arrête seule après 3 refus 401 de suite sur `/pings`. Une session qui se termine sans déconnexion (jeton révoqué) coupe aussi le GPS.
+
+**Questions pour le backend**
+
+1. **Lire le service.** `POST /v1/courier/shift` ouvre ou ferme le service (409 `shift_already_open` ou `no_open_shift` selon le cas) mais rien ne le lit. L'app ne peut donc pas vérifier à la réouverture que le serveur est d'accord avec elle. Peut-on ajouter `GET /v1/courier/shift`, ou un champ `shift` dans `GET /v1/courier/missions/active` ?
+2. **Service oublié.** Rien dans le serveur ne ferme un service dont les pings se sont arrêtés. La répartition ignore déjà les positions trop anciennes (`Freshness`), donc un téléphone éteint ne reçoit plus d'offres, mais le coursier reste « en service » dans les données. Faut-il une fermeture automatique après N minutes sans ping ?
+3. **Coût de `/missions/{id}/navigation`.** Il appelle Valhalla à chaque requête. L'app l'utilise une fois par changement d'étape, au retour au premier plan et à chaque sortie de route, avec la cadence du point 1 de la section précédente. Un cache de 10 à 15 s côté serveur, comme pour l'ETA du client, suffirait.
+4. **Notifications coursier.** `offer_withdrawn` était confondue avec une nouvelle offre dans l'app (corrigé). `order_message` est reconnue mais n'ouvre rien tant que l'écran de messagerie n'est pas livré.
+

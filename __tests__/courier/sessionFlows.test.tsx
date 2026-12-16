@@ -1,5 +1,6 @@
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { AppState } from "react-native";
 import { ApiError } from "@/lib/api/client";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,7 +32,15 @@ jest.mock("expo-notifications", () => ({
   addNotificationResponseReceivedListener: () => ({ remove: jest.fn() }),
   getLastNotificationResponseAsync: async () => null,
 }));
-jest.mock("expo-location", () => ({}));
+jest.mock("expo-location", () => ({
+  Accuracy: { High: 4, Balanced: 3 },
+  requestForegroundPermissionsAsync: async () => ({ status: "granted" }),
+  getCurrentPositionAsync: async () => ({
+    timestamp: Date.now(),
+    coords: { latitude: 3.87, longitude: 11.51, accuracy: 10 },
+  }),
+  watchPositionAsync: async () => ({ remove: () => {} }),
+}));
 jest.mock("expo-battery", () => ({}));
 jest.mock("@/lib/appVariant", () => ({ isCourierApp: true }));
 jest.mock("@/lib/auth/kvStore", () => ({
@@ -43,9 +52,13 @@ jest.mock("@/lib/auth/kvStore", () => ({
     mockDisk.delete(k);
   },
 }));
+const mockBg = {
+  start: jest.fn(async () => {}),
+  stop: jest.fn(async () => {}),
+};
 jest.mock("@/lib/courier/backgroundLocation", () => ({
-  startCourierBackgroundLocation: async () => {},
-  stopCourierBackgroundLocation: async () => {},
+  startCourierBackgroundLocation: (...a: unknown[]) => (mockBg.start as jest.Mock)(...a),
+  stopCourierBackgroundLocation: (...a: unknown[]) => (mockBg.stop as jest.Mock)(...a),
 }));
 jest.mock("@/lib/courier/ordersHistory", () => ({
   fetchCourierOrdersHistory: async () => ({ active: [], history: [] }),
@@ -78,6 +91,8 @@ const mockApi = {
   submitDeliveryProof: jest.fn(),
   getMissionNavigation: jest.fn(),
   getActiveCourierMission: jest.fn(),
+  closeCourierShift: jest.fn(),
+  listCourierOffers: jest.fn(),
 };
 jest.mock("@/lib/api/courier", () => {
   const actual = jest.requireActual("@/lib/api/courier");
@@ -88,12 +103,13 @@ jest.mock("@/lib/api/courier", () => {
     submitDeliveryProof: (...a: unknown[]) => mockApi.submitDeliveryProof(...a),
     getMissionNavigation: (...a: unknown[]) => mockApi.getMissionNavigation(...a),
     getActiveCourierMission: (...a: unknown[]) => mockApi.getActiveCourierMission(...a),
+    closeCourierShift: (...a: unknown[]) => mockApi.closeCourierShift(...a),
     getMissionRoutePlan: async () => null,
     getCourierCash: async () => ({ cash_balance: 0, ceiling: 50000, remaining: 50000 }),
     getCourierEarnings: async () => null,
     getCourierRest: async () => null,
     getCourierReputation: async () => null,
-    listCourierOffers: async () => ({ items: [] }),
+    listCourierOffers: (...a: unknown[]) => mockApi.listCourierOffers(...a),
   };
 });
 
@@ -151,11 +167,16 @@ beforeEach(() => {
     address: "Bastos",
   });
   mockApi.getActiveCourierMission.mockResolvedValue(null);
+  mockApi.closeCourierShift.mockResolvedValue({});
+  mockApi.listCourierOffers.mockResolvedValue({ items: [] });
+  mockBg.start.mockClear();
+  mockBg.stop.mockClear();
   mockRouter.replace.mockReset();
 });
 
 afterEach(() => {
   jest.useRealTimers();
+  (AppState as { currentState: string }).currentState = "active";
 });
 
 describe("CourierSessionProvider · course en cours", () => {
@@ -407,6 +428,146 @@ describe("CourierSessionProvider · course en cours", () => {
         problem: { code: "mission_active" },
       });
     });
+    act(() => root.unmount());
+  });
+});
+
+// ---- persistence after the app was closed -----------------------------------
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+function storeShift(accountId: string, startedAgo: number, seenAgo: number | null) {
+  mockDisk.set(`qs_courier_shift_open_${accountId}`, String(Date.now() - startedAgo));
+  if (seenAgo != null) {
+    mockDisk.set(`qs_courier_shift_seen_${accountId}`, String(Date.now() - seenAgo));
+  }
+}
+
+describe("CourierSessionProvider · après une fermeture de l'app", () => {
+  it("reprend le service quand l'app était vivante il y a quelques minutes", async () => {
+    storeShift("A", 3 * HOUR, 2 * MIN);
+    const root = await mount();
+    expect(session.online).toBe(true);
+    expect(mockBg.start).toHaveBeenCalledTimes(1);
+    expect(mockApi.closeCourierShift).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it("ne remet pas en ligne un service abandonné depuis des heures", async () => {
+    storeShift("A", 14 * HOUR, 10 * HOUR);
+    const root = await mount();
+    expect(session.online).toBe(false);
+    expect(mockBg.start).not.toHaveBeenCalled();
+    expect(mockBg.stop).toHaveBeenCalledTimes(1);
+    expect(mockApi.closeCourierShift).toHaveBeenCalledTimes(1);
+    expect(mockDisk.has("qs_courier_shift_open_A")).toBe(false);
+    expect(mockDisk.has("qs_courier_shift_seen_A")).toBe(false);
+    act(() => root.unmount());
+  });
+
+  it("garde le service d'un coursier dont la course tourne encore", async () => {
+    storeShift("A", 14 * HOUR, 10 * HOUR);
+    storeMission("A", "delivering");
+    const root = await mount();
+    expect(session.online).toBe(true);
+    expect(mockApi.closeCourierShift).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it("n'interroge pas les offres quand l'app n'est pas à l'écran", async () => {
+    storeShift("A", 3 * HOUR, 2 * MIN);
+    (AppState as { currentState: string }).currentState = "background";
+    const root = await mount();
+    expect(session.online).toBe(true);
+    mockApi.listCourierOffers.mockClear();
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(mockApi.listCourierOffers).not.toHaveBeenCalled();
+    (AppState as { currentState: string }).currentState = "active";
+    await act(async () => {
+      jest.advanceTimersByTime(8_000);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(mockApi.listCourierOffers).toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it("écrit un signe de vie tant que l'app tourne en ligne", async () => {
+    storeShift("A", 3 * HOUR, 2 * MIN);
+    const root = await mount();
+    const before = Number(mockDisk.get("qs_courier_shift_seen_A"));
+    await act(async () => {
+      jest.advanceTimersByTime(65_000);
+    });
+    expect(Number(mockDisk.get("qs_courier_shift_seen_A"))).toBeGreaterThan(before);
+    act(() => root.unmount());
+  });
+});
+
+describe("CourierSessionProvider · sonde de la course", () => {
+  const alive = { id: "MIS-1", status: "delivering", order_ids: ["ORD-1"] };
+
+  const mountWithMission = async () => {
+    storeMission("A", "delivering");
+    const root = await mount();
+    mockApi.getMissionNavigation.mockClear();
+    mockApi.getActiveCourierMission.mockClear();
+    return root;
+  };
+  const advance = (ms: number) =>
+    act(async () => {
+      jest.advanceTimersByTime(ms);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+
+  it("interroge la route de course active, pas la navigation", async () => {
+    const root = await mountWithMission();
+    mockApi.getActiveCourierMission.mockResolvedValue(alive);
+    await advance(8_000); // the order is reserved (403 at mount): probe
+    expect(mockApi.getActiveCourierMission).toHaveBeenCalled();
+    expect(mockApi.getMissionNavigation).not.toHaveBeenCalled();
+    expect(session.mission?.id).toBe("MIS-1");
+    act(() => root.unmount());
+  });
+
+  it("quitte la course quand le serveur répond deux fois qu'elle n'existe plus", async () => {
+    const root = await mountWithMission();
+    mockApi.getActiveCourierMission.mockResolvedValue(null);
+    await advance(8_000); // first "gone": still held
+    expect(session.mission?.id).toBe("MIS-1");
+    await advance(8_000); // confirmed
+    expect(session.mission).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("garde la course quand une seule réponse dit qu'elle a disparu", async () => {
+    const root = await mountWithMission();
+    mockApi.getActiveCourierMission.mockResolvedValueOnce(null);
+    mockApi.getActiveCourierMission.mockResolvedValue(alive);
+    await advance(8_000); // "gone" once
+    await advance(8_000); // alive again: the count starts over
+    await advance(8_000);
+    await advance(8_000);
+    expect(session.mission?.id).toBe("MIS-1");
+    act(() => root.unmount());
+  });
+
+  it("retombe sur la navigation quand le backend n'a pas la route", async () => {
+    const root = await mountWithMission();
+    mockApi.getActiveCourierMission.mockResolvedValue(undefined);
+    await advance(8_000);
+    expect(mockApi.getMissionNavigation).toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it("ne sonde rien quand l'app n'est pas à l'écran", async () => {
+    const root = await mountWithMission();
+    (AppState as { currentState: string }).currentState = "background";
+    await advance(120_000);
+    expect(mockApi.getActiveCourierMission).not.toHaveBeenCalled();
+    expect(mockApi.getMissionNavigation).not.toHaveBeenCalled();
     act(() => root.unmount());
   });
 });

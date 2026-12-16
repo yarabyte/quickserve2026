@@ -1,4 +1,5 @@
 import { shouldApplyStatus } from "@/lib/checkout/statusGuard";
+import { foregroundInterval } from "@/lib/foregroundInterval";
 import { logDev } from "@/lib/logDev";
 import React, {
   createContext,
@@ -567,13 +568,13 @@ export function OrderTrackingProvider({
     let cancelled = false;
     let stopped = false;
     let inFlight = false;
-    let interval: ReturnType<typeof setInterval> | null = null;
+    let stopTimer: (() => void) | null = null;
 
     const stopPolling = () => {
       stopped = true;
-      if (interval) {
-        clearInterval(interval);
-        interval = null;
+      if (stopTimer) {
+        stopTimer();
+        stopTimer = null;
       }
     };
 
@@ -706,7 +707,8 @@ export function OrderTrackingProvider({
     };
 
     void tick();
-    interval = setInterval(() => void tick(), 1500);
+    // Only while the app is on screen: off screen the customer is not looking.
+    stopTimer = foregroundInterval(() => void tick(), 1500);
     return () => {
       cancelled = true;
       stopPolling();
@@ -783,10 +785,13 @@ export function OrderTrackingProvider({
       }
     };
     void load();
-    const interval = setInterval(() => void load(), etaLive ? 20_000 : 60_000);
+    const stopTimer = foregroundInterval(
+      () => void load(),
+      etaLive ? 20_000 : 60_000
+    );
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      stopTimer();
     };
   }, [watchingId, order?.status, etaLive]);
 

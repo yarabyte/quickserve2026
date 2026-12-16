@@ -99,14 +99,16 @@ import {
   saveActiveMission,
   type StoredMissionMeta,
 } from "@/lib/courier/missionStorage";
+import { missionAliveVerdict } from "@/lib/courier/missionAlive";
 import {
   hasActiveMission,
   resolveCourierRoute,
 } from "@/lib/courier/resolveCourierRoute";
 import {
   clearShiftOpen,
-  loadShiftOpen,
+  loadShiftForRestore,
   saveShiftOpen,
+  touchShiftSeen,
 } from "@/lib/courier/shiftStorage";
 import { loadCourierTrips, saveCourierTrip } from "@/lib/courier/tripHistory";
 import type { IncomingOffer, LocalTrip } from "@/lib/courier/types";
@@ -118,6 +120,8 @@ const PING_MIN_INTERVAL_MS = 10_000;
 const MAP_WATCH_INTERVAL_MS = 2_000;
 const MAP_WATCH_DISTANCE_M = 5;
 const OFFER_POLL_MS = 4_000;
+/** How often an online phone writes its proof of life (shiftStorage). */
+const SHIFT_HEARTBEAT_MS = 60_000;
 const DEFAULT_OFFER_SECONDS = 20;
 
 let notificationHandlerReady = false;
@@ -772,13 +776,30 @@ export function CourierSessionProvider({
     if (session?.role !== "courier") return;
     void refreshAll();
     if (!session.accountId) return;
-    void loadShiftOpen(session.accountId).then((started) => {
-      if (!started) return;
-      setOnline(true);
-      setShiftStartedAt(started);
-      void startCourierBackgroundLocation().catch((err) => logDev("courier-session", err));
-    });
     const restoringFor = session.accountId;
+    const resumeShift = (startedAt: number) => {
+      if (accountRef.current !== restoringFor) return;
+      setOnline(true);
+      setShiftStartedAt(startedAt);
+      void startCourierBackgroundLocation().catch((err) => logDev("courier-session", err));
+    };
+    void loadShiftForRestore(restoringFor).then(async (restore) => {
+      if (restore.kind === "none") return;
+      if (restore.kind === "resume") {
+        resumeShift(restore.startedAt);
+        return;
+      }
+      // The app was silent for too long: the courier is offline, not online
+      // since yesterday. A mission still running keeps the phone working.
+      const local = await loadActiveMission(restoringFor).catch(() => null);
+      if (local && !terminalMission(local.mission.status)) {
+        resumeShift(restore.startedAt);
+        return;
+      }
+      await stopCourierBackgroundLocation();
+      await clearShiftOpen(restoringFor).catch((err) => logDev("courier-session", err));
+      await closeCourierShift().catch((err) => logDev("courier-session", err));
+    });
     void loadActiveMission(restoringFor).then(async (local) => {
       if (accountRef.current !== restoringFor) return;
       let stored = local;
@@ -944,6 +965,8 @@ export function CourierSessionProvider({
 
     const pollOffers = async () => {
       if (missionRef.current) return;
+      // The poll is a fallback for push: nothing to ask while off screen.
+      if (AppState.currentState !== "active") return;
       try {
         const page = await listCourierOffers();
         if (cancelled) return;
@@ -997,6 +1020,7 @@ export function CourierSessionProvider({
     let busy = false;
     let orderReadable = true;
     let ticks = 0;
+    let goneStrikes = 0;
     const missionId = mission.id;
     const orderId = mission.order_ids?.[0];
 
@@ -1008,13 +1032,45 @@ export function CourierSessionProvider({
       );
     };
 
+    // Is the mission still the courier's? The active-mission route answers
+    // that without computing a route, which the navigation does on every call.
+    const probeAlive = async () => {
+      let verdict;
+      try {
+        verdict = missionAliveVerdict(await getActiveCourierMission(), missionId);
+      } catch (err) {
+        logDev("courier-session.alive", err);
+        return;
+      }
+      if (cancelled || missionRef.current?.id !== missionId) return;
+      if (verdict === "unknown") {
+        // Backend without the route: ask the navigation, as before.
+        await probeNavigation();
+        return;
+      }
+      if (verdict === "alive") {
+        goneStrikes = 0;
+        return;
+      }
+      // Two answers in a row: one odd reply right after an accept must not
+      // end a live mission.
+      goneStrikes += 1;
+      if (goneStrikes >= 2) {
+        await leaveRef.current(
+          "Cette course est terminée ou annulée. Vous êtes de nouveau disponible."
+        );
+      }
+    };
+
     const tick = async () => {
       if (busy || cancelled) return;
+      // Off screen the push tells us, and coming back runs a tick at once.
+      if (AppState.currentState !== "active") return;
       busy = true;
       try {
         if (!orderId || !orderReadable) {
-          // About every 30 s: the navigation answers 409 once it is over.
-          if (ticks++ % 4 === 0) await probeNavigation();
+          // About every 30 s, and at once while a "gone" answer is unconfirmed.
+          if (ticks++ % 4 === 0 || goneStrikes > 0) await probeAlive();
           return;
         }
         const order = await getOrder(orderId);
@@ -1342,6 +1398,20 @@ export function CourierSessionProvider({
       setShiftBusy(false);
     }
   }, [session?.accountId]);
+
+  // Proof of life while online. It keeps ticking in the background as long as
+  // the app runs, and stops with the app: a reopen soon after a kill resumes
+  // the shift, a reopen hours later starts offline.
+  useEffect(() => {
+    const accountId = session?.accountId;
+    if (!online || session?.role !== "courier" || !accountId) return;
+    void touchShiftSeen(accountId);
+    const timer = setInterval(
+      () => void touchShiftSeen(accountId),
+      SHIFT_HEARTBEAT_MS
+    );
+    return () => clearInterval(timer);
+  }, [online, session?.accountId, session?.role]);
 
   useEffect(() => {
     if (!online || session?.role !== "courier") return;

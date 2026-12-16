@@ -3,11 +3,20 @@ import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
 import { sendCourierPings, type PingLocation } from "@/lib/api/courier";
+import { ApiError } from "@/lib/api/client";
 import { isCourierApp } from "@/lib/appVariant";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
 import { TEST_DISPATCH_COORDS } from "@/lib/api/zones";
 
 export const COURIER_BG_LOCATION_TASK = "qs-courier-bg-location";
+
+/**
+ * Pings refused with a 401 in a row before the task stops itself. A refused
+ * ping has already been retried once with a fresh token, so a run of them
+ * means the session is over: nobody is signed in to receive this position.
+ */
+export const UNAUTHORIZED_PINGS_BEFORE_STOP = 3;
+let unauthorizedPings = 0;
 
 async function batteryPayload(): Promise<PingLocation["battery"] | undefined> {
   try {
@@ -45,8 +54,18 @@ async function pingFromLocations(locations: Location.LocationObject[]) {
   }));
   try {
     await sendCourierPings(batch);
-  } catch {
+    unauthorizedPings = 0;
+  } catch (err) {
     // Keep going — next update retries; uuids are unique so no duplicates.
+    // Except when the session is gone: the task would keep the GPS and the
+    // foreground notification alive for a courier who is signed out.
+    if (err instanceof ApiError && err.problem.status === 401) {
+      unauthorizedPings += 1;
+      if (unauthorizedPings >= UNAUTHORIZED_PINGS_BEFORE_STOP) {
+        unauthorizedPings = 0;
+        await stopCourierBackgroundLocation();
+      }
+    }
   }
 }
 
@@ -87,8 +106,12 @@ export async function startCourierBackgroundLocation(): Promise<boolean> {
       notificationTitle: "Quick Serve Coursier",
       notificationBody: "Position active pour recevoir des courses",
       notificationColor: "#EE5A24",
+      // Closing the app closes the tracking: without it the Android service
+      // outlives the app and keeps the GPS and the notification on.
+      killServiceOnDestroy: true,
     },
   });
+  unauthorizedPings = 0;
   return true;
 }
 

@@ -15,6 +15,10 @@ Build : **production-courier** TestFlight.
 - [ ] Aucune donnée mock en production-courier.
 - [ ] Gestion erreurs réseau (accept / preuves / advance) + messages clairs.
 - [ ] Persistance après kill/reopen (route restaurée).
+- [ ] Après avoir balayé l'app : plus de notification « Position active » sur Android ni d'indicateur de localisation sur iOS, vérifié 2 minutes plus tard. Journal serveur : plus de `/pings`.
+- [ ] Rouvrir l'app moins de 30 minutes après l'avoir fermée : le coursier est toujours en ligne. Plus de 30 minutes après : il est hors ligne et le service est fermé côté serveur.
+- [ ] Session révoquée côté serveur pendant le service : le GPS s'arrête et l'app revient à la connexion.
+- [ ] Écran éteint avec une course en cours : le journal serveur ne montre ni `/navigation`, ni `/courier/missions/active`, ni `/courier/offers` hors notifications ; ils reprennent au réveil de l'écran.
 - [ ] Tests appareils physiques Android et iOS.
 - [ ] Anomalies critiques retestées.
 

@@ -173,10 +173,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearLocal = useCallback(async () => {
+    const ended = sessionRef.current;
     await clearSession();
     sessionRef.current = null;
     setSession(null);
     setPendingSignup(null);
+    // A revoked or expired session ends here, not through logout(). The phone
+    // must not keep tracking a courier who is no longer signed in.
+    // Not awaited: the session is already gone, and a slow native call must
+    // not hold up whoever is waiting for the sign-out to finish.
+    if (isCourierApp && ended?.role === "courier") {
+      void stopCourierBackgroundLocation().catch(() => undefined);
+      if (ended.accountId) {
+        void clearShiftOpen(ended.accountId).catch(() => undefined);
+      }
+    }
   }, []);
 
   const runRefresh = useCallback((): Promise<RefreshOutcome> => {
