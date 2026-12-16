@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { RequireRole } from "@/components/AuthSessionGate";
 import { RestaurantOrdersPanel } from "@/components/RestaurantOrdersPanel";
 import { RestaurantReviewsPanel } from "@/components/RestaurantReviewsPanel";
+import { RestaurantManagementTab } from "@/components/restaurant/RestaurantManagementTab";
 import { CheckCircle, FileText, Logo, MapPin } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
@@ -40,11 +41,12 @@ import { authRoutes } from "@/lib/auth/appRoutes";
 import { restaurantResourceId } from "@/lib/auth/restaurantId";
 import { newIdempotencyKey } from "@/lib/auth/uuid";
 
-type Tab = "orders" | "reviews" | "kyc" | "location" | "hours" | "menu";
+type Tab = "orders" | "reviews" | "manage" | "kyc" | "location" | "hours" | "menu";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "orders", label: "Commandes" },
   { key: "reviews", label: "Avis" },
+  { key: "manage", label: "Gestion" },
   { key: "kyc", label: "Dossier" },
   { key: "location", label: "Adresse" },
   { key: "hours", label: "Horaires" },
@@ -746,6 +748,13 @@ function RestaurantConsole() {
 
             {tab === "reviews" && restaurantId ? (
               <RestaurantReviewsPanel restaurantId={restaurantId} />
+            ) : null}
+
+            {tab === "manage" && restaurantId ? (
+              <RestaurantManagementTab
+                restaurantId={restaurantId}
+                currentAccountId={session?.accountId}
+              />
             ) : null}
 
             {tab === "kyc" ? (
